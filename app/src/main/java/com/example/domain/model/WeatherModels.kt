@@ -1,0 +1,290 @@
+package com.example.domain.model
+
+import com.squareup.moshi.JsonClass
+
+enum class TemperatureUnit(val symbol: String, val label: String) {
+    CELSIUS("°C", "Celsius (°C)"),
+    FAHRENHEIT("°F", "Fahrenheit (°F)")
+}
+
+enum class WindUnit(val symbol: String, val label: String) {
+    KMH("km/h", "km/h"),
+    MS("m/s", "m/s")
+}
+
+enum class WeatherCategory {
+    CLEAR,
+    PARTLY_CLOUDY,
+    CLOUDY,
+    FOG,
+    DRIZZLE,
+    RAIN,
+    HEAVY_RAIN,
+    THUNDERSTORM,
+    SNOW
+}
+
+enum class AlertSeverity(val label: String, val priority: Int) {
+    LOW("Atenção leve", 1),
+    MODERATE("Atenção", 2),
+    HIGH("Alerta", 3),
+    EXTREME("Severo", 4)
+}
+
+enum class PreventiveAlertType(val title: String) {
+    INTENSE_RAIN("Chuva intensa prevista"),
+    THUNDERSTORM("Risco de tempestade e raios"),
+    HEAT_UV("Calor ou UV elevado"),
+    STRONG_WIND("Vento forte ou rajadas")
+}
+
+enum class OfficialFeedStatus {
+    LOADED,
+    NONE_ACTIVE,
+    UNAVAILABLE_REGION,
+    FEED_ERROR
+}
+
+@JsonClass(generateAdapter = true)
+data class WeatherLocation(
+    val id: String,
+    val name: String,
+    val region: String = "",
+    val country: String = "",
+    val countryCode: String = "",
+    val latitude: Double,
+    val longitude: Double,
+    val timezone: String = "auto",
+    val isFromGps: Boolean = false
+) {
+    val displayTitle: String
+        get() = if (region.isNotBlank()) "$name, $region" else name
+
+    val shortSubtitle: String
+        get() = listOf(region, country).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+@JsonClass(generateAdapter = true)
+data class CurrentConditions(
+    val temperatureC: Double,
+    val feelsLikeC: Double,
+    val humidityPercent: Int,
+    val precipitationMm: Double,
+    val weatherCode: Int,
+    val cloudCoverPercent: Int,
+    val pressureHpa: Double,
+    val windSpeedKmh: Double,
+    val windGustsKmh: Double,
+    val windDirectionDeg: Int,
+    val isDay: Boolean,
+    val dewPointC: Double = 0.0,
+    val uvIndex: Double = 0.0,
+    val visibilityKm: Double = 10.0
+)
+
+@JsonClass(generateAdapter = true)
+data class HourlyForecastPoint(
+    val isoTime: String,
+    val hourLabel: String,
+    val temperatureC: Double,
+    val feelsLikeC: Double,
+    val precipitationProbability: Int,
+    val precipitationMm: Double,
+    val weatherCode: Int,
+    val windSpeedKmh: Double,
+    val windGustsKmh: Double,
+    val uvIndex: Double,
+    val isDay: Boolean
+)
+
+@JsonClass(generateAdapter = true)
+data class DailyForecastPoint(
+    val isoDate: String,
+    val dayLabel: String,
+    val shortDate: String,
+    val weatherCode: Int,
+    val tempMaxC: Double,
+    val tempMinC: Double,
+    val feelsLikeMaxC: Double,
+    val sunriseIso: String,
+    val sunsetIso: String,
+    val sunriseLabel: String,
+    val sunsetLabel: String,
+    val uvIndexMax: Double,
+    val precipitationSumMm: Double,
+    val precipitationProbabilityMax: Int,
+    val windSpeedMaxKmh: Double,
+    val windGustsMaxKmh: Double
+)
+
+@JsonClass(generateAdapter = true)
+data class AirQualityData(
+    val europeanAqi: Int?,
+    val usAqi: Int?,
+    val pm25: Double?,
+    val pm10: Double?,
+    val ozone: Double?
+) {
+    val primaryAqi: Int?
+        get() = europeanAqi ?: usAqi
+}
+
+@JsonClass(generateAdapter = true)
+data class WeatherSnapshot(
+    val locationKey: String,
+    val location: WeatherLocation,
+    val current: CurrentConditions,
+    val hourly: List<HourlyForecastPoint>,
+    val daily: List<DailyForecastPoint>,
+    val airQuality: AirQualityData?,
+    val fetchedAtEpochMs: Long,
+    val sourceName: String = "Open-Meteo",
+    val isFromCache: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class OfficialAlert(
+    val id: String,
+    val title: String,
+    val description: String,
+    val instruction: String,
+    val severity: AlertSeverity,
+    val originAgency: String,
+    val areaLabel: String,
+    val issuedAtLabel: String,
+    val expiresAtLabel: String,
+    val safeExternalUrl: String?
+)
+
+data class PreventiveAlert(
+    val id: String,
+    val type: PreventiveAlertType,
+    val severity: AlertSeverity,
+    val headline: String,
+    val metricDetail: String,
+    val windowLabel: String,
+    val guidance: String,
+    val disclaimer: String
+)
+
+data class AlertThresholds(
+    val notificationsEnabled: Boolean = false,
+    val rainEnabled: Boolean = true,
+    val stormEnabled: Boolean = true,
+    val heatUvEnabled: Boolean = true,
+    val windEnabled: Boolean = true,
+    val rainHourlyMmThreshold: Float = 8f,
+    val windGustKmhThreshold: Float = 50f
+)
+
+data class UserPreferences(
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val windUnit: WindUnit = WindUnit.KMH,
+    val reducedMotion: Boolean = false,
+    val alertThresholds: AlertThresholds = AlertThresholds(),
+    val selectedLocationId: String? = null
+)
+
+data class CitySummary(
+    val location: WeatherLocation,
+    val temperatureC: Double? = null,
+    val weatherCode: Int? = null,
+    val isDay: Boolean = true,
+    val rainProbabilityNext6h: Int? = null,
+    val isPrimary: Boolean = false
+)
+
+sealed class ForecastUiState {
+    data object Loading : ForecastUiState()
+    data class Success(
+        val snapshot: WeatherSnapshot,
+        val isRefreshing: Boolean = false,
+        val offlineNotice: String? = null
+    ) : ForecastUiState()
+    data class Error(val userMessage: String) : ForecastUiState()
+}
+
+data class RainWindowInfo(
+    val hasRainSoon: Boolean,
+    val headline: String,
+    val peakTimeLabel: String?,
+    val peakProbability: Int,
+    val totalVolumeMm: Double
+)
+
+object DefaultLocations {
+    val SaoPaulo = WeatherLocation(
+        id = "br_sao_paulo",
+        name = "São Paulo",
+        region = "SP",
+        country = "Brasil",
+        countryCode = "BR",
+        latitude = -23.5505,
+        longitude = -46.6333,
+        timezone = "America/Sao_Paulo"
+    )
+
+    val SuggestedCities = listOf(
+        SaoPaulo,
+        WeatherLocation(
+            id = "br_rio",
+            name = "Rio de Janeiro",
+            region = "RJ",
+            country = "Brasil",
+            countryCode = "BR",
+            latitude = -22.9068,
+            longitude = -43.1729,
+            timezone = "America/Sao_Paulo"
+        ),
+        WeatherLocation(
+            id = "br_curitiba",
+            name = "Curitiba",
+            region = "PR",
+            country = "Brasil",
+            countryCode = "BR",
+            latitude = -25.4284,
+            longitude = -49.2733,
+            timezone = "America/Sao_Paulo"
+        ),
+        WeatherLocation(
+            id = "br_bh",
+            name = "Belo Horizonte",
+            region = "MG",
+            country = "Brasil",
+            countryCode = "BR",
+            latitude = -19.9167,
+            longitude = -43.9345,
+            timezone = "America/Sao_Paulo"
+        ),
+        WeatherLocation(
+            id = "br_florianopolis",
+            name = "Florianópolis",
+            region = "SC",
+            country = "Brasil",
+            countryCode = "BR",
+            latitude = -27.5954,
+            longitude = -48.5480,
+            timezone = "America/Sao_Paulo"
+        ),
+        WeatherLocation(
+            id = "br_salvador",
+            name = "Salvador",
+            region = "BA",
+            country = "Brasil",
+            countryCode = "BR",
+            latitude = -12.9714,
+            longitude = -38.5014,
+            timezone = "America/Bahia"
+        ),
+        WeatherLocation(
+            id = "pt_lisboa",
+            name = "Lisboa",
+            region = "Lisboa",
+            country = "Portugal",
+            countryCode = "PT",
+            latitude = 38.7223,
+            longitude = -9.1393,
+            timezone = "Europe/Lisbon"
+        )
+    )
+}

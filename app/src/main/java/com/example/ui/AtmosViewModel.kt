@@ -1,0 +1,349 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.core.security.WeatherSecurityValidator
+import com.example.data.local.AtmosDatabase
+import com.example.data.local.AtmosPreferencesStore
+import com.example.data.repository.LocationProvider
+import com.example.data.repository.WeatherRepository
+import com.example.domain.model.AlertSeverity
+import com.example.domain.model.AlertThresholds
+import com.example.domain.model.CitySummary
+import com.example.domain.model.ForecastUiState
+import com.example.domain.model.OfficialAlert
+import com.example.domain.model.OfficialFeedStatus
+import com.example.domain.model.PreventiveAlert
+import com.example.domain.model.PreventiveAlertEvaluator
+import com.example.domain.model.TemperatureUnit
+import com.example.domain.model.UserPreferences
+import com.example.domain.model.WeatherLocation
+import com.example.domain.model.WindUnit
+import com.example.notifications.AtmosNotifier
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class AtmosDestination(val label: String) {
+    TODAY("Hoje"),
+    FORECAST("Previsão"),
+    ALERTS("Avisos"),
+    CITIES("Cidades")
+}
+
+data class SearchUiState(
+    val query: String = "",
+    val isSearching: Boolean = false,
+    val results: List<WeatherLocation> = emptyList(),
+    val errorMessage: String? = null
+)
+
+data class OfficialAlertsUiState(
+    val isLoading: Boolean = false,
+    val status: OfficialFeedStatus = OfficialFeedStatus.NONE_ACTIVE,
+    val alerts: List<OfficialAlert> = emptyList(),
+    val sourceLabel: String = "",
+    val fetchedAtEpochMs: Long = 0L
+)
+
+@OptIn(FlowPreview::class)
+class AtmosViewModel(
+    application: Application,
+    private val repository: WeatherRepository,
+    private val preferencesStore: AtmosPreferencesStore,
+    private val locationProvider: LocationProvider,
+    private val notifier: AtmosNotifier
+) : AndroidViewModel(application) {
+
+    constructor(application: Application) : this(
+        application = application,
+        repository = WeatherRepository(AtmosDatabase.getInstance(application).atmosDao()),
+        preferencesStore = AtmosPreferencesStore(application),
+        locationProvider = LocationProvider(application),
+        notifier = AtmosNotifier(application)
+    )
+
+    private val _forecastState = MutableStateFlow<ForecastUiState>(ForecastUiState.Loading)
+    val forecastState: StateFlow<ForecastUiState> = _forecastState.asStateFlow()
+
+    private val _officialAlertsState = MutableStateFlow(OfficialAlertsUiState())
+    val officialAlertsState: StateFlow<OfficialAlertsUiState> = _officialAlertsState.asStateFlow()
+
+    private val _activeLocation = MutableStateFlow<WeatherLocation?>(null)
+    val activeLocation: StateFlow<WeatherLocation?> = _activeLocation.asStateFlow()
+
+    private val _searchState = MutableStateFlow(SearchUiState())
+    val searchState: StateFlow<SearchUiState> = _searchState.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val _isLocating = MutableStateFlow(false)
+    val isLocating: StateFlow<Boolean> = _isLocating.asStateFlow()
+
+    private val searchQueryFlow = MutableStateFlow("")
+    private var lastNotifiedAlertKey: String? = null
+
+    val preferences: StateFlow<UserPreferences> = preferencesStore.preferencesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = UserPreferences()
+        )
+
+    val savedCities: StateFlow<List<CitySummary>> = repository.savedCitySummaries
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val preventiveAlerts: StateFlow<List<PreventiveAlert>> = combine(
+        _forecastState,
+        preferences
+    ) { state, prefs ->
+        if (state is ForecastUiState.Success) {
+            PreventiveAlertEvaluator.evaluate(state.snapshot, prefs.alertThresholds)
+        } else {
+            emptyList()
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val activeAlertCount: StateFlow<Int> = combine(
+        _officialAlertsState,
+        preventiveAlerts
+    ) { official, preventive ->
+        official.alerts.size + preventive.size
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    init {
+        viewModelScope.launch {
+            val initialLocation = repository.ensureDefaultLocation()
+            _activeLocation.value = initialLocation
+            loadWeatherFor(initialLocation, showLoadingIfEmpty = true)
+        }
+
+        viewModelScope.launch {
+            searchQueryFlow
+                .debounce(320L)
+                .distinctUntilChanged()
+                .collect { query ->
+                    executeCitySearch(query)
+                }
+        }
+    }
+
+    fun refreshCurrent() {
+        val current = _activeLocation.value ?: return
+        loadWeatherFor(current, showLoadingIfEmpty = false)
+    }
+
+    fun selectLocation(location: WeatherLocation, saveAsPrimary: Boolean = true) {
+        viewModelScope.launch {
+            repository.saveLocation(location, makePrimary = saveAsPrimary)
+            preferencesStore.setSelectedLocationId(location.id)
+            _activeLocation.value = location
+            _searchState.value = SearchUiState()
+            searchQueryFlow.value = ""
+            loadWeatherFor(location, showLoadingIfEmpty = true)
+        }
+    }
+
+    fun removeLocation(locationId: String) {
+        viewModelScope.launch {
+            val wasActive = _activeLocation.value?.id == locationId
+            repository.deleteLocation(locationId)
+            if (wasActive) {
+                val next = repository.ensureDefaultLocation()
+                _activeLocation.value = next
+                loadWeatherFor(next, showLoadingIfEmpty = false)
+            }
+        }
+    }
+
+    fun onSearchQueryChanged(rawQuery: String) {
+        val sanitized = rawQuery.take(80)
+        _searchState.value = _searchState.value.copy(query = sanitized, errorMessage = null)
+        searchQueryFlow.value = sanitized
+    }
+
+    fun clearSearch() {
+        _searchState.value = SearchUiState()
+        searchQueryFlow.value = ""
+    }
+
+    private suspend fun executeCitySearch(rawQuery: String) {
+        val clean = WeatherSecurityValidator.sanitizeSearchQuery(rawQuery)
+        if (clean.length < 2) {
+            _searchState.value = _searchState.value.copy(
+                isSearching = false,
+                results = emptyList(),
+                errorMessage = null
+            )
+            return
+        }
+        _searchState.value = _searchState.value.copy(isSearching = true, errorMessage = null)
+        repository.searchCities(clean)
+            .onSuccess { results ->
+                _searchState.value = _searchState.value.copy(
+                    isSearching = false,
+                    results = results,
+                    errorMessage = if (results.isEmpty()) "Nenhuma cidade encontrada para \"$clean\"." else null
+                )
+            }
+            .onFailure { error ->
+                _searchState.value = _searchState.value.copy(
+                    isSearching = false,
+                    results = emptyList(),
+                    errorMessage = WeatherSecurityValidator.toUserSafeErrorMessage(error)
+                )
+            }
+    }
+
+    fun fetchDeviceLocationWeather() {
+        viewModelScope.launch {
+            _isLocating.value = true
+            try {
+                val location = locationProvider.getCurrentLocationOrNull()
+                if (location != null) {
+                    selectLocation(location, saveAsPrimary = true)
+                    _statusBanner.value = "Localização atual atualizada."
+                } else {
+                    _statusBanner.value = "Não foi possível obter sua localização. Busque sua cidade manualmente."
+                }
+            } finally {
+                _isLocating.value = false
+            }
+        }
+    }
+
+    fun hasLocationPermission(): Boolean = locationProvider.hasLocationPermission()
+
+    fun hasNotificationPermission(): Boolean = notifier.hasNotificationPermission()
+
+    fun consumeStatusBanner() {
+        _statusBanner.value = null
+    }
+
+    fun setTemperatureUnit(unit: TemperatureUnit) {
+        viewModelScope.launch { preferencesStore.setTemperatureUnit(unit) }
+    }
+
+    fun setWindUnit(unit: WindUnit) {
+        viewModelScope.launch { preferencesStore.setWindUnit(unit) }
+    }
+
+    fun setReducedMotion(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setReducedMotion(enabled) }
+    }
+
+    fun updateAlertThresholds(thresholds: AlertThresholds) {
+        viewModelScope.launch { preferencesStore.updateAlertThresholds(thresholds) }
+    }
+
+    fun sendTestNotification() {
+        val cityName = _activeLocation.value?.name ?: "sua cidade"
+        val sent = notifier.sendTestNotification(cityName)
+        _statusBanner.value = if (sent) {
+            "Notificação de teste enviada."
+        } else {
+            "Autorize as notificações do sistema para receber avisos preventivos."
+        }
+    }
+
+    fun clearLocalCache() {
+        viewModelScope.launch {
+            repository.clearLocalCache()
+            _statusBanner.value = "Cache local removido com sucesso."
+            _activeLocation.value?.let { loadWeatherFor(it, showLoadingIfEmpty = false) }
+        }
+    }
+
+    private fun loadWeatherFor(location: WeatherLocation, showLoadingIfEmpty: Boolean) {
+        viewModelScope.launch {
+            // Hydrate immediately from Room cache so app stays instant even offline
+            val cached = repository.getCachedSnapshot(location)
+            if (cached != null) {
+                _forecastState.value = ForecastUiState.Success(
+                    snapshot = cached,
+                    isRefreshing = true,
+                    offlineNotice = null
+                )
+            } else if (showLoadingIfEmpty || _forecastState.value !is ForecastUiState.Success) {
+                _forecastState.value = ForecastUiState.Loading
+            } else {
+                val current = _forecastState.value as ForecastUiState.Success
+                _forecastState.value = current.copy(isRefreshing = true)
+            }
+
+            // Launch official alerts fetch in parallel
+            launch {
+                _officialAlertsState.value = _officialAlertsState.value.copy(isLoading = true)
+                val officialResult = repository.fetchOfficialAlerts(location)
+                _officialAlertsState.value = OfficialAlertsUiState(
+                    isLoading = false,
+                    status = officialResult.status,
+                    alerts = officialResult.alerts,
+                    sourceLabel = officialResult.sourceLabel,
+                    fetchedAtEpochMs = officialResult.fetchedAtEpochMs
+                )
+            }
+
+            repository.fetchWeather(location)
+                .onSuccess { result ->
+                    _forecastState.value = ForecastUiState.Success(
+                        snapshot = result.snapshot,
+                        isRefreshing = false,
+                        offlineNotice = result.offlineNotice
+                    )
+                    maybeDispatchPreventiveNotification(result.snapshot)
+                }
+                .onFailure { error ->
+                    if (cached == null) {
+                        _forecastState.value = ForecastUiState.Error(
+                            userMessage = WeatherSecurityValidator.toUserSafeErrorMessage(error)
+                        )
+                    } else {
+                        _forecastState.value = ForecastUiState.Success(
+                            snapshot = cached,
+                            isRefreshing = false,
+                            offlineNotice = "Modo offline · ${WeatherSecurityValidator.toUserSafeErrorMessage(error)}"
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun maybeDispatchPreventiveNotification(snapshot: com.example.domain.model.WeatherSnapshot) {
+        val prefs = preferences.value
+        if (!prefs.alertThresholds.notificationsEnabled || !notifier.hasNotificationPermission()) {
+            return
+        }
+        val alerts = PreventiveAlertEvaluator.evaluate(snapshot, prefs.alertThresholds)
+        val topAlert = alerts.firstOrNull {
+            it.severity == AlertSeverity.HIGH || it.severity == AlertSeverity.EXTREME
+        } ?: return
+
+        val key = "${snapshot.locationKey}_${topAlert.type.name}_${topAlert.severity.name}"
+        if (key == lastNotifiedAlertKey) return
+        if (notifier.notifyPreventiveAlert(snapshot.location.name, topAlert)) {
+            lastNotifiedAlertKey = key
+        }
+    }
+}

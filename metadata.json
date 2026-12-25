@@ -1,0 +1,6 @@
+{
+  "name": "ATMOS",
+  "description": "Previsão meteorológica instantânea em estética Liquid Glass, alertas em dois níveis e modo offline seguro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

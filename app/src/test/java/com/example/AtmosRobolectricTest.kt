@@ -1,0 +1,202 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AtmosDatabase
+import com.example.data.local.SavedLocationEntity
+import com.example.domain.model.AlertSeverity
+import com.example.domain.model.CurrentConditions
+import com.example.domain.model.DefaultLocations
+import com.example.domain.model.ForecastUiState
+import com.example.domain.model.HourlyForecastPoint
+import com.example.domain.model.OfficialAlert
+import com.example.domain.model.OfficialFeedStatus
+import com.example.domain.model.PreventiveAlertEvaluator
+import com.example.domain.model.UserPreferences
+import com.example.domain.model.WeatherCategory
+import com.example.domain.model.WeatherSnapshot
+import com.example.ui.OfficialAlertsUiState
+import com.example.ui.components.AtmospherePalettes
+import com.example.ui.screens.AlertsScreen
+import com.example.ui.screens.TodayScreen
+import com.example.ui.theme.AtmosTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AtmosRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private var db: AtmosDatabase? = null
+
+    @After
+    fun tearDown() {
+        db?.close()
+    }
+
+    @Test
+    fun `app name matches ATMOS`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("ATMOS", context.getString(R.string.app_name))
+    }
+
+    @Test
+    fun `room database persists and queries saved locations`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testDb = Room.inMemoryDatabaseBuilder(context, AtmosDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        db = testDb
+
+        val entity = SavedLocationEntity(
+            id = "br_curitiba",
+            name = "Curitiba",
+            region = "PR",
+            country = "Brasil",
+            countryCode = "BR",
+            latitude = -25.4284,
+            longitude = -49.2733,
+            timezone = "America/Sao_Paulo",
+            isFromGps = false,
+            isPrimary = true,
+            addedAtEpochMs = System.currentTimeMillis()
+        )
+        testDb.atmosDao().upsertLocation(entity)
+        val loaded = testDb.atmosDao().getSavedLocations()
+        assertEquals(1, loaded.size)
+        assertEquals("Curitiba", loaded.first().name)
+    }
+
+    @Test
+    fun `today screen renders hero temperature and summary`() {
+        val snapshot = sampleSnapshot()
+        val palette = AtmospherePalettes.resolve(WeatherCategory.RAIN, isDay = true, temperatureC = 22.0)
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                TodayScreen(
+                    uiState = ForecastUiState.Success(snapshot),
+                    officialAlerts = emptyList(),
+                    preventiveAlerts = emptyList(),
+                    preferences = UserPreferences(),
+                    palette = palette,
+                    onRefresh = {},
+                    onOpenCities = {},
+                    onOpenAlerts = {},
+                    onOpenForecast = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hero_temperature").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hero_human_summary").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("rain_window_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `alerts screen distinguishes official and preventive warnings with disclaimer`() {
+        val snapshot = sampleSnapshot()
+        val prefs = UserPreferences()
+        val preventive = PreventiveAlertEvaluator.evaluate(snapshot, prefs.alertThresholds)
+        val official = listOf(
+            OfficialAlert(
+                id = "inmet_1",
+                title = "Chuvas Intensas",
+                description = "Chuva entre 20 e 30 mm/h.",
+                instruction = "Evite áreas alagadas.",
+                severity = AlertSeverity.MODERATE,
+                originAgency = "INMET",
+                areaLabel = "SP",
+                issuedAtLabel = "2026-12-25 08:00",
+                expiresAtLabel = "2026-12-25 23:00",
+                safeExternalUrl = "https://alertas2.inmet.gov.br/"
+            )
+        )
+        val palette = AtmospherePalettes.resolve(WeatherCategory.THUNDERSTORM, isDay = true, temperatureC = 22.0)
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                AlertsScreen(
+                    locationTitle = "São Paulo, SP",
+                    officialState = OfficialAlertsUiState(
+                        status = OfficialFeedStatus.LOADED,
+                        alerts = official,
+                        sourceLabel = "INMET · Feed público oficial",
+                        fetchedAtEpochMs = System.currentTimeMillis()
+                    ),
+                    preventiveAlerts = preventive,
+                    notificationsEnabled = true,
+                    palette = palette,
+                    onConfigureAlerts = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Alertas Oficiais").assertIsDisplayed()
+        composeTestRule.onNode(
+            androidx.compose.ui.test.hasScrollToNodeAction()
+        ).performScrollToNode(
+            androidx.compose.ui.test.hasText("Alertas Preventivos Locais")
+        )
+        composeTestRule.onNodeWithText("Alertas Preventivos Locais").assertIsDisplayed()
+        composeTestRule.onNode(
+            androidx.compose.ui.test.hasScrollToNodeAction()
+        ).performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("preventive_disclaimer_badge")
+        )
+        composeTestRule.onNodeWithTag("preventive_disclaimer_badge").assertIsDisplayed()
+    }
+
+    private fun sampleSnapshot() = WeatherSnapshot(
+        locationKey = "-23.550_-46.633",
+        location = DefaultLocations.SaoPaulo,
+        current = CurrentConditions(
+            temperatureC = 22.0,
+            feelsLikeC = 23.0,
+            humidityPercent = 76,
+            precipitationMm = 1.2,
+            weatherCode = 63,
+            cloudCoverPercent = 85,
+            pressureHpa = 1011.0,
+            windSpeedKmh = 18.0,
+            windGustsKmh = 32.0,
+            windDirectionDeg = 140,
+            isDay = true,
+            uvIndex = 3.0
+        ),
+        hourly = listOf(
+            HourlyForecastPoint(
+                isoTime = "2026-12-25T15:00",
+                hourLabel = "15:00",
+                temperatureC = 22.0,
+                feelsLikeC = 23.0,
+                precipitationProbability = 85,
+                precipitationMm = 10.5,
+                weatherCode = 65,
+                windSpeedKmh = 20.0,
+                windGustsKmh = 54.0,
+                uvIndex = 3.0,
+                isDay = true
+            )
+        ),
+        daily = emptyList(),
+        airQuality = null,
+        fetchedAtEpochMs = System.currentTimeMillis()
+    )
+}

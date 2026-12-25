@@ -1,0 +1,69 @@
+package com.example.data.remote
+
+import com.squareup.moshi.Moshi
+import okhttp3.ConnectionSpec
+import okhttp3.OkHttpClient
+import okhttp3.TlsVersion
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+import java.util.concurrent.TimeUnit
+
+/**
+ * Hardened networking factory enforcing modern TLS (1.2+), zero cleartext traffic,
+ * strict timeouts, and no request/coordinate logging.
+ */
+object NetworkModule {
+
+    private val modernTlsSpec: ConnectionSpec = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+        .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
+        .build()
+
+    val moshi: Moshi = Moshi.Builder().build()
+
+    private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectionSpecs(listOf(modernTlsSpec))
+        .followRedirects(false)
+        .followSslRedirects(true)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(18, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    private val alertsOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(9, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private fun buildRetrofit(baseUrl: String, client: OkHttpClient = baseOkHttpClient): Retrofit {
+        require(baseUrl.startsWith("https://")) { "Only HTTPS endpoints are permitted." }
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+    }
+
+    val forecastApi: OpenMeteoForecastApi by lazy {
+        buildRetrofit("https://api.open-meteo.com/").create(OpenMeteoForecastApi::class.java)
+    }
+
+    val airQualityApi: OpenMeteoAirQualityApi by lazy {
+        buildRetrofit("https://air-quality-api.open-meteo.com/").create(OpenMeteoAirQualityApi::class.java)
+    }
+
+    val geocodingApi: OpenMeteoGeocodingApi by lazy {
+        buildRetrofit("https://geocoding-api.open-meteo.com/").create(OpenMeteoGeocodingApi::class.java)
+    }
+
+    val nwsAlertsApi: NwsAlertsApi by lazy {
+        buildRetrofit("https://api.weather.gov/", alertsOkHttpClient).create(NwsAlertsApi::class.java)
+    }
+
+    val inmetAlertsApi: InmetAlertsApi by lazy {
+        buildRetrofit("https://apiprevmet3.inmet.gov.br/", alertsOkHttpClient).create(InmetAlertsApi::class.java)
+    }
+}

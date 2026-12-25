@@ -1,0 +1,93 @@
+package com.example.data.remote.dto
+
+import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
+
+@JsonClass(generateAdapter = true)
+data class OpenMeteoForecastResponse(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val timezone: String? = null,
+    val current: CurrentDto? = null,
+    val hourly: HourlyDto? = null,
+    val daily: DailyDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CurrentDto(
+    val time: String? = null,
+    @Json(name = "temperature_2m") val temperature2m: Double? = null,
+    @Json(name = "relative_humidity_2m") val relativeHumidity2m: Int? = null,
+    @Json(name = "apparent_temperature") val apparentTemperature: Double? = null,
+    @Json(name = "is_day") val isDay: Int? = null,
+    val precipitation: Double? = null,
+    @Json(name = "weather_code") val weatherCode: Int? = null,
+    @Json(name = "cloud_cover") val cloudCover: Int? = null,
+    @Json(name = "pressure_msl") val pressureMsl: Double? = null,
+    @Json(name = "wind_speed_10m") val windSpeed10m: Double? = null,
+    @Json(name = "wind_direction_10m") val windDirection10m: Int? = null,
+    @Json(name = "wind_gusts_10m") val windGusts10m: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class HourlyDto(
+    val time: List<String>? = null,
+    @Json(name = "temperature_2m") val temperature2m: List<Double?>? = null,
+    @Json(name = "apparent_temperature") val apparentTemperature: List<Double?>? = null,
+    @Json(name = "precipitation_probability") val precipitationProbability: List<Int?>? = null,
+    val precipitation: List<Double?>? = null,
+    @Json(name = "weather_code") val weatherCode: List<Int?>? = null,
+    @Json(name = "wind_speed_10m") val windSpeed10m: List<Double?>? = null,
+    @Json(name = "wind_gusts_10m") val windGusts10m: List<Double?>? = null,
+    @Json(name = "uv_index") val uvIndex: List<Double?>? = null,
+    @Json(name = "dew_point_2m") val dewPoint2m: List<Double?>? = null,
+    val visibility: List<Double?>? = null,
+    @Json(name = "is_day") val isDay: List<Int?>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class DailyDto(
+    val time: List<String>? = null,
+    @Json(name = "weather_code") val weatherCode: List<Int?>? = null,
+    @Json(name = "temperature_2m_max") val temperature2mMax: List<Double?>? = null,
+    @Json(name = "temperature_2m_min") val temperature2mMin: List<Double?>? = null,
+    @Json(name = "apparent_temperature_max") val apparentTemperatureMax: List<Double?>? = null,
+    val sunrise: List<String?>? = null,
+    val sunset: List<String?>? = null,
+    @Json(name = "uv_index_max") val uvIndexMax: List<Double?>? = null,
+    @Json(name = "precipitation_sum") val precipitationSum: List<Double?>? = null,
+    @Json(name = "precipitation_probability_max") val precipitationProbabilityMax: List<Int?>? = null,
+    @Json(name = "wind_speed_10m_max") val windSpeed10mMax: List<Double?>? = null,
+    @Json(name = "wind_gusts_10m_max") val windGusts10mMax: List<Double?>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class AirQualityResponse(
+    val current: AirQualityCurrentDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class AirQualityCurrentDto(
+    @Json(name = "european_aqi") val europeanAqi: Int? = null,
+    @Json(name = "us_aqi") val usAqi: Int? = null,
+    @Json(name = "pm2_5") val pm25: Double? = null,
+    val pm10: Double? = null,
+    val ozone: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GeocodingResponse(
+    val results: List<GeocodingResultDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GeocodingResultDto(
+    val id: Long? = null,
+    val name: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val country: String? = null,
+    @Json(name = "country_code") val countryCode: String? = null,
+    val admin1: String? = null,
+    val timezone: String? = null
+)

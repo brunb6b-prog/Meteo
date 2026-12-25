@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="atmos_window_bg">#FF0B1320</color>
+    <color name="atmos_surface_dark">#FF111C2E</color>
+    <color name="atmos_frost">#FFE8EFF7</color>
+</resources>

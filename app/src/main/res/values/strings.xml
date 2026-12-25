@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">ATMOS</string>
+    <string name="nav_today">Hoje</string>
+    <string name="nav_forecast">Previsão</string>
+    <string name="nav_alerts">Avisos</string>
+    <string name="nav_cities">Cidades</string>
+    <string name="notification_channel_name">Alertas Preventivos</string>
+    <string name="notification_channel_desc">Avisos locais de chuva intensa, tempestade, vento forte e calor ou UV extremo.</string>
+    <string name="cd_refresh">Atualizar previsão</string>
+    <string name="cd_settings">Abrir ajustes</string>
+    <string name="cd_back">Voltar</string>
+    <string name="cd_city_selector">Selecionar cidade</string>
+    <string name="cd_delete_city">Remover cidade</string>
+    <string name="cd_search_city">Buscar cidade</string>
+    <string name="cd_clear_search">Limpar busca</string>
+    <string name="cd_atmos_logo">Logotipo ATMOS</string>
+    <string name="cd_weather_icon">Condição meteorológica</string>
+    <string name="cd_wind_direction">Direção do vento</string>
+    <string name="cd_sun_arc">Trajetória do sol</string>
+    <string name="cd_external_link">Abrir fonte oficial no navegador</string>
+    <string name="preventive_disclaimer">Alerta preventivo local — não substitui comunicados oficiais de emergência (Defesa Civil / INMET).</string>
+</resources>

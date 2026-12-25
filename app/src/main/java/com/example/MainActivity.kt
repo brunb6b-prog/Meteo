@@ -1,0 +1,568 @@
+package com.example
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.domain.model.ForecastUiState
+import com.example.domain.model.WeatherCategory
+import com.example.domain.model.WeatherCodeMapper
+import com.example.ui.AtmosDestination
+import com.example.ui.AtmosViewModel
+import com.example.ui.components.AtmospherePalettes
+import com.example.ui.components.AtmosphericBackground
+import com.example.ui.components.AtmosphericPalette
+import com.example.ui.components.LiquidGlassCard
+import com.example.ui.screens.AlertsScreen
+import com.example.ui.screens.CitiesScreen
+import com.example.ui.screens.ForecastScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TodayScreen
+import com.example.ui.theme.AtmosAlertAmber
+import com.example.ui.theme.AtmosTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AtmosTheme {
+                AtmosApp()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
+    val forecastState by viewModel.forecastState.collectAsStateWithLifecycle()
+    val officialAlertsState by viewModel.officialAlertsState.collectAsStateWithLifecycle()
+    val preventiveAlerts by viewModel.preventiveAlerts.collectAsStateWithLifecycle()
+    val activeAlertCount by viewModel.activeAlertCount.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val savedCities by viewModel.savedCities.collectAsStateWithLifecycle()
+    val activeLocation by viewModel.activeLocation.collectAsStateWithLifecycle()
+    val searchState by viewModel.searchState.collectAsStateWithLifecycle()
+    val isLocating by viewModel.isLocating.collectAsStateWithLifecycle()
+    val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+
+    var currentTab by remember { mutableStateOf(AtmosDestination.TODAY) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showLocationRationale by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.fetchDeviceLocationWeather()
+            currentTab = AtmosDestination.TODAY
+        } else {
+            // Manual search works smoothly without GPS permission
+            viewModel.onSearchQueryChanged("")
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.updateAlertThresholds(
+                preferences.alertThresholds.copy(notificationsEnabled = true)
+            )
+            viewModel.sendTestNotification()
+        } else {
+            viewModel.updateAlertThresholds(
+                preferences.alertThresholds.copy(notificationsEnabled = false)
+            )
+        }
+    }
+
+    LaunchedEffect(statusBanner) {
+        val message = statusBanner ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.consumeStatusBanner()
+    }
+
+    if (!showSettings && currentTab != AtmosDestination.TODAY) {
+        BackHandler { currentTab = AtmosDestination.TODAY }
+    }
+
+    val snapshot = (forecastState as? ForecastUiState.Success)?.snapshot
+    val category = snapshot?.let { WeatherCodeMapper.toCategory(it.current.weatherCode) }
+        ?: WeatherCategory.CLEAR
+    val isDay = snapshot?.current?.isDay ?: true
+    val tempC = snapshot?.current?.temperatureC ?: 22.0
+    val windKmh = snapshot?.current?.windSpeedKmh ?: 10.0
+    val palette = remember(category, isDay, tempC) {
+        AtmospherePalettes.resolve(category = category, isDay = isDay, temperatureC = tempC)
+    }
+
+    if (showLocationRationale) {
+        AlertDialog(
+            onDismissRequest = { showLocationRationale = false },
+            containerColor = Color(0xFF142235),
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = { Text("Localização sob demanda") },
+            text = {
+                Text(
+                    "O ATMOS usa apenas sua localização aproximada quando você toca em \"Atualizar\", " +
+                        "sem rastreamento em segundo plano. Se preferir não compartilhar, você pode buscar " +
+                        "qualquer cidade manualmente."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationRationale = false
+                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = Color(0xFF0A1420)
+                    ),
+                    modifier = Modifier.testTag("confirm_location_rationale_button")
+                ) {
+                    Text("Permitir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationRationale = false }) {
+                    Text("Usar busca manual", color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Dynamic 60fps atmospheric background behind all Liquid Glass surfaces
+        AtmosphericBackground(
+            category = category,
+            isDay = isDay,
+            windSpeedKmh = windKmh,
+            palette = palette,
+            userReducedMotion = preferences.reducedMotion
+        )
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = if (showSettings) 16.dp else 88.dp)
+                )
+            }
+        ) { innerPadding ->
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                val isWideScreen = maxWidth >= 840.dp
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (isWideScreen && !showSettings) {
+                        AtmosSideRail(
+                            currentTab = currentTab,
+                            activeAlertCount = activeAlertCount,
+                            palette = palette,
+                            onSelectTab = { currentTab = it }
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .statusBarsPadding(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        AnimatedContent(
+                            targetState = showSettings to currentTab,
+                            transitionSpec = {
+                                val enteringSettings = targetState.first && !initialState.first
+                                val leavingSettings = !targetState.first && initialState.first
+                                val forwardTab = targetState.second.ordinal > initialState.second.ordinal
+                                if (enteringSettings) {
+                                    (androidx.compose.animation.slideInVertically(
+                                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 320f)
+                                    ) { it / 12 } + fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
+                                        fadeOut(androidx.compose.animation.core.tween(180))
+                                } else if (leavingSettings) {
+                                    fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
+                                        (androidx.compose.animation.slideOutVertically(
+                                            animationSpec = androidx.compose.animation.core.tween(200)
+                                        ) { it / 14 } + fadeOut(androidx.compose.animation.core.tween(160)))
+                                } else {
+                                    val dir = if (forwardTab) 1 else -1
+                                    (androidx.compose.animation.slideInHorizontally(
+                                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 340f)
+                                    ) { (it * 0.08f * dir).toInt() } +
+                                        androidx.compose.animation.scaleIn(initialScale = 0.985f) +
+                                        fadeIn(androidx.compose.animation.core.tween(260))) togetherWith
+                                        (androidx.compose.animation.slideOutHorizontally(
+                                            animationSpec = androidx.compose.animation.core.tween(200)
+                                        ) { (-it * 0.06f * dir).toInt() } +
+                                            fadeOut(androidx.compose.animation.core.tween(160)))
+                                }
+                            },
+                            label = "atmosScreen"
+                        ) { (settingsOpen, tab) ->
+                            if (settingsOpen) {
+                                SettingsScreen(
+                                    preferences = preferences,
+                                    palette = palette,
+                                    onBack = { showSettings = false },
+                                    onTemperatureUnitChange = viewModel::setTemperatureUnit,
+                                    onWindUnitChange = viewModel::setWindUnit,
+                                    onReducedMotionChange = viewModel::setReducedMotion,
+                                    onAlertThresholdsChange = viewModel::updateAlertThresholds,
+                                    onRequestNotificationPermission = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !viewModel.hasNotificationPermission()
+                                        ) {
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
+                                        } else {
+                                            viewModel.updateAlertThresholds(
+                                                preferences.alertThresholds.copy(notificationsEnabled = true)
+                                            )
+                                            viewModel.sendTestNotification()
+                                        }
+                                    },
+                                    onSendTestNotification = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !viewModel.hasNotificationPermission()
+                                        ) {
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
+                                        } else {
+                                            viewModel.sendTestNotification()
+                                        }
+                                    },
+                                    onClearCache = viewModel::clearLocalCache
+                                )
+                            } else {
+                                when (tab) {
+                                    AtmosDestination.TODAY -> TodayScreen(
+                                        uiState = forecastState,
+                                        officialAlerts = officialAlertsState.alerts,
+                                        preventiveAlerts = preventiveAlerts,
+                                        preferences = preferences,
+                                        palette = palette,
+                                        onRefresh = viewModel::refreshCurrent,
+                                        onOpenCities = { currentTab = AtmosDestination.CITIES },
+                                        onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
+                                        onOpenForecast = { currentTab = AtmosDestination.FORECAST },
+                                        onOpenSettings = { showSettings = true }
+                                    )
+                                    AtmosDestination.FORECAST -> ForecastScreen(
+                                        uiState = forecastState,
+                                        preferences = preferences,
+                                        palette = palette
+                                    )
+                                    AtmosDestination.ALERTS -> AlertsScreen(
+                                        locationTitle = activeLocation?.displayTitle ?: "Localização",
+                                        officialState = officialAlertsState,
+                                        preventiveAlerts = preventiveAlerts,
+                                        notificationsEnabled = preferences.alertThresholds.notificationsEnabled,
+                                        palette = palette,
+                                        onConfigureAlerts = { showSettings = true }
+                                    )
+                                    AtmosDestination.CITIES -> CitiesScreen(
+                                        searchState = searchState,
+                                        savedCities = savedCities,
+                                        activeLocationId = activeLocation?.id,
+                                        tempUnit = preferences.temperatureUnit,
+                                        isLocating = isLocating,
+                                        palette = palette,
+                                        onSearchQueryChange = viewModel::onSearchQueryChanged,
+                                        onClearSearch = viewModel::clearSearch,
+                                        onSelectLocation = { loc ->
+                                            viewModel.selectLocation(loc)
+                                            currentTab = AtmosDestination.TODAY
+                                        },
+                                        onRemoveLocation = viewModel::removeLocation,
+                                        onUseDeviceLocation = {
+                                            if (viewModel.hasLocationPermission()) {
+                                                viewModel.fetchDeviceLocationWeather()
+                                                currentTab = AtmosDestination.TODAY
+                                            } else {
+                                                showLocationRationale = true
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Floating Liquid Glass bottom navigation pill for compact/medium screens
+                        if (!isWideScreen && !showSettings) {
+                            AtmosFloatingBottomBar(
+                                currentTab = currentTab,
+                                activeAlertCount = activeAlertCount,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                onSelectTab = { currentTab = it },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AtmosFloatingBottomBar(
+    currentTab: AtmosDestination,
+    activeAlertCount: Int,
+    reducedMotion: Boolean,
+    palette: AtmosphericPalette,
+    onSelectTab: (AtmosDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LiquidGlassCard(
+        palette = palette,
+        shape = RoundedCornerShape(30.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+        emphasis = 1.4f,
+        reducedMotion = reducedMotion,
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .testTag("floating_bottom_nav")
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val count = AtmosDestination.entries.size
+            val slotWidth = maxWidth / count
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val targetOffsetPx = with(density) { (slotWidth * currentTab.ordinal).toPx() }
+            val indicatorOffsetPx by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = targetOffsetPx,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.80f,
+                    stiffness = 380f
+                ),
+                label = "dockIndicatorOffset"
+            )
+
+            // Continuous sliding Liquid Glass capsule behind active item (GPU translation, safe on overshoot)
+            Box(
+                modifier = Modifier
+                    .width(slotWidth)
+                    .height(52.dp)
+                    .graphicsLayer { translationX = indicatorOffsetPx }
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.12f)
+                            )
+                        )
+                    )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AtmosDestination.entries.forEach { dest ->
+                    val selected = dest == currentTab
+                    val icon = when (dest) {
+                        AtmosDestination.TODAY -> if (selected) Icons.Rounded.WbSunny else Icons.Outlined.WbSunny
+                        AtmosDestination.FORECAST -> if (selected) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth
+                        AtmosDestination.ALERTS -> if (selected) Icons.Rounded.Notifications else Icons.Outlined.Notifications
+                        AtmosDestination.CITIES -> if (selected) Icons.Rounded.LocationCity else Icons.Outlined.LocationCity
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) { onSelectTab(dest) }
+                            .testTag("nav_${dest.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = dest.label,
+                                    tint = if (selected) palette.textPrimary else palette.textMuted,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (dest == AtmosDestination.ALERTS && activeAlertCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(AtmosAlertAmber)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = dest.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = if (selected) palette.textPrimary else palette.textMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AtmosSideRail(
+    currentTab: AtmosDestination,
+    activeAlertCount: Int,
+    palette: AtmosphericPalette,
+    onSelectTab: (AtmosDestination) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(92.dp)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(vertical = 20.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AtmosDestination.entries.forEach { dest ->
+            val selected = dest == currentTab
+            val icon = when (dest) {
+                AtmosDestination.TODAY -> if (selected) Icons.Rounded.WbSunny else Icons.Outlined.WbSunny
+                AtmosDestination.FORECAST -> if (selected) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth
+                AtmosDestination.ALERTS -> if (selected) Icons.Rounded.Notifications else Icons.Outlined.Notifications
+                AtmosDestination.CITIES -> if (selected) Icons.Rounded.LocationCity else Icons.Outlined.LocationCity
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                    .clickable { onSelectTab(dest) }
+                    .testTag("rail_${dest.name.lowercase()}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = dest.label,
+                            tint = if (selected) palette.textPrimary else palette.textMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (dest == AtmosDestination.ALERTS && activeAlertCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .align(Alignment.TopEnd)
+                                    .clip(CircleShape)
+                                    .background(AtmosAlertAmber)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = dest.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) palette.textPrimary else palette.textMuted
+                    )
+                }
+            }
+        }
+    }
+}

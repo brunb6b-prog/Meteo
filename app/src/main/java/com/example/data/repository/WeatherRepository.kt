@@ -1,0 +1,601 @@
+package com.example.data.repository
+
+import com.example.core.security.WeatherSecurityValidator
+import com.example.data.local.AtmosDao
+import com.example.data.local.OfficialAlertEntity
+import com.example.data.local.SavedLocationEntity
+import com.example.data.local.WeatherSnapshotEntity
+import com.example.data.remote.InmetAlertsApi
+import com.example.data.remote.NetworkModule
+import com.example.data.remote.NwsAlertsApi
+import com.example.data.remote.OpenMeteoAirQualityApi
+import com.example.data.remote.OpenMeteoForecastApi
+import com.example.data.remote.OpenMeteoGeocodingApi
+import com.example.data.remote.dto.OpenMeteoForecastResponse
+import com.example.domain.model.AirQualityData
+import com.example.domain.model.AlertSeverity
+import com.example.domain.model.CitySummary
+import com.example.domain.model.CurrentConditions
+import com.example.domain.model.DailyForecastPoint
+import com.example.domain.model.DefaultLocations
+import com.example.domain.model.HourlyForecastPoint
+import com.example.domain.model.OfficialAlert
+import com.example.domain.model.OfficialFeedStatus
+import com.example.domain.model.WeatherLocation
+import com.example.domain.model.WeatherSnapshot
+import com.squareup.moshi.Types
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+data class WeatherFetchResult(
+    val snapshot: WeatherSnapshot,
+    val offlineNotice: String? = null
+)
+
+data class OfficialAlertsResult(
+    val status: OfficialFeedStatus,
+    val alerts: List<OfficialAlert>,
+    val sourceLabel: String,
+    val fetchedAtEpochMs: Long
+)
+
+class WeatherRepository(
+    private val dao: AtmosDao,
+    private val forecastApi: OpenMeteoForecastApi = NetworkModule.forecastApi,
+    private val airQualityApi: OpenMeteoAirQualityApi = NetworkModule.airQualityApi,
+    private val geocodingApi: OpenMeteoGeocodingApi = NetworkModule.geocodingApi,
+    private val nwsAlertsApi: NwsAlertsApi = NetworkModule.nwsAlertsApi,
+    private val inmetAlertsApi: InmetAlertsApi = NetworkModule.inmetAlertsApi
+) {
+
+    private val snapshotAdapter = NetworkModule.moshi.adapter(WeatherSnapshot::class.java)
+    private val alertsListAdapter = NetworkModule.moshi.adapter<List<OfficialAlert>>(
+        Types.newParameterizedType(List::class.java, OfficialAlert::class.java)
+    )
+
+    val savedCitySummaries: Flow<List<CitySummary>> = combine(
+        dao.observeSavedLocations(),
+        dao.observeAllSnapshots()
+    ) { locations, snapshots ->
+        val snapMap = snapshots.associateBy { it.locationKey }
+        locations.map { entity ->
+            val key = WeatherSecurityValidator.locationKey(entity.latitude, entity.longitude)
+            val cached = snapMap[key]
+            CitySummary(
+                location = entity.toDomain(),
+                temperatureC = cached?.currentTempC,
+                weatherCode = cached?.weatherCode,
+                isDay = cached?.isDay ?: true,
+                rainProbabilityNext6h = cached?.rainProbNext6h,
+                isPrimary = entity.isPrimary
+            )
+        }
+    }
+
+    suspend fun ensureDefaultLocation(): WeatherLocation = withContext(Dispatchers.IO) {
+        val saved = dao.getSavedLocations()
+        if (saved.isNotEmpty()) {
+            val primary = saved.firstOrNull { it.isPrimary } ?: saved.first()
+            return@withContext primary.toDomain()
+        }
+        val initial = DefaultLocations.SaoPaulo
+        saveLocation(initial, makePrimary = true)
+        initial
+    }
+
+    suspend fun saveLocation(location: WeatherLocation, makePrimary: Boolean = true) =
+        withContext(Dispatchers.IO) {
+            if (!WeatherSecurityValidator.isValidCoordinates(location.latitude, location.longitude)) {
+                return@withContext
+            }
+            val safeName = WeatherSecurityValidator.sanitizeFeedText(location.name, 80)
+                .ifBlank { "Localização" }
+            val entity = SavedLocationEntity(
+                id = location.id,
+                name = safeName,
+                region = WeatherSecurityValidator.sanitizeFeedText(location.region, 60),
+                country = WeatherSecurityValidator.sanitizeFeedText(location.country, 60),
+                countryCode = location.countryCode.uppercase(Locale.ROOT).take(4),
+                latitude = location.latitude,
+                longitude = location.longitude,
+                timezone = location.timezone.take(64).ifBlank { "auto" },
+                isFromGps = location.isFromGps,
+                isPrimary = makePrimary,
+                addedAtEpochMs = System.currentTimeMillis()
+            )
+            dao.upsertLocation(entity)
+            if (makePrimary) {
+                dao.setPrimaryLocation(entity.id)
+            }
+        }
+
+    suspend fun setPrimaryLocation(locationId: String) = withContext(Dispatchers.IO) {
+        dao.setPrimaryLocation(locationId)
+    }
+
+    suspend fun deleteLocation(locationId: String) = withContext(Dispatchers.IO) {
+        val all = dao.getSavedLocations()
+        if (all.size <= 1) return@withContext
+        val removingPrimary = all.firstOrNull { it.id == locationId }?.isPrimary == true
+        dao.deleteLocationById(locationId)
+        if (removingPrimary) {
+            val next = dao.getSavedLocations().firstOrNull()
+            if (next != null) dao.setPrimaryLocation(next.id)
+        }
+    }
+
+    suspend fun getCachedSnapshot(location: WeatherLocation): WeatherSnapshot? =
+        withContext(Dispatchers.IO) {
+            val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
+            val entity = dao.getSnapshot(key) ?: return@withContext null
+            runCatching {
+                snapshotAdapter.fromJson(entity.payloadJson)?.copy(isFromCache = true)
+            }.getOrNull()
+        }
+
+    suspend fun fetchWeather(location: WeatherLocation): Result<WeatherFetchResult> =
+        withContext(Dispatchers.IO) {
+            if (!WeatherSecurityValidator.isValidCoordinates(location.latitude, location.longitude)) {
+                return@withContext Result.failure(IllegalArgumentException("Invalid coordinates"))
+            }
+            val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
+            try {
+                val (forecastResponse, airQualityData) = coroutineScope {
+                    val forecastDeferred = async {
+                        forecastApi.getForecast(
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            timezone = location.timezone.ifBlank { "auto" }
+                        )
+                    }
+                    val aqiDeferred = async {
+                        runCatching {
+                            val response = airQualityApi.getAirQuality(
+                                latitude = location.latitude,
+                                longitude = location.longitude,
+                                timezone = location.timezone.ifBlank { "auto" }
+                            )
+                            response.current?.let { dto ->
+                                AirQualityData(
+                                    europeanAqi = dto.europeanAqi?.takeIf { it in 0..500 },
+                                    usAqi = dto.usAqi?.takeIf { it in 0..500 },
+                                    pm25 = dto.pm25?.takeIf { it.isFinite() && it in 0.0..1500.0 },
+                                    pm10 = dto.pm10?.takeIf { it.isFinite() && it in 0.0..2000.0 },
+                                    ozone = dto.ozone?.takeIf { it.isFinite() && it in 0.0..1000.0 }
+                                )
+                            }
+                        }.getOrNull()
+                    }
+                    forecastDeferred.await() to aqiDeferred.await()
+                }
+
+                val snapshot = mapAndValidateForecast(
+                    locationKey = key,
+                    location = location,
+                    response = forecastResponse,
+                    airQuality = airQualityData
+                )
+
+                val json = snapshotAdapter.toJson(snapshot)
+                val rainNext6 = snapshot.hourly.take(6).maxOfOrNull { it.precipitationProbability } ?: 0
+                dao.upsertSnapshot(
+                    WeatherSnapshotEntity(
+                        locationKey = key,
+                        locationId = location.id,
+                        payloadJson = json,
+                        fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+                        currentTempC = snapshot.current.temperatureC,
+                        weatherCode = snapshot.current.weatherCode,
+                        isDay = snapshot.current.isDay,
+                        rainProbNext6h = rainNext6
+                    )
+                )
+
+                Result.success(WeatherFetchResult(snapshot = snapshot, offlineNotice = null))
+            } catch (error: Throwable) {
+                val cached = getCachedSnapshot(location)
+                if (cached != null) {
+                    val safeReason = WeatherSecurityValidator.toUserSafeErrorMessage(error)
+                    Result.success(
+                        WeatherFetchResult(
+                            snapshot = cached,
+                            offlineNotice = "Modo offline · $safeReason"
+                        )
+                    )
+                } else {
+                    Result.failure(error)
+                }
+            }
+        }
+
+    suspend fun searchCities(rawQuery: String): Result<List<WeatherLocation>> =
+        withContext(Dispatchers.IO) {
+            val clean = WeatherSecurityValidator.sanitizeSearchQuery(rawQuery)
+            if (clean.length < 2) return@withContext Result.success(emptyList())
+            runCatching {
+                val response = geocodingApi.searchCities(query = clean)
+                response.results.orEmpty().mapNotNull { dto ->
+                    val name = WeatherSecurityValidator.sanitizeFeedText(dto.name, 80)
+                    val lat = dto.latitude ?: return@mapNotNull null
+                    val lon = dto.longitude ?: return@mapNotNull null
+                    if (name.isBlank() || !WeatherSecurityValidator.isValidCoordinates(lat, lon)) {
+                        return@mapNotNull null
+                    }
+                    val countryCode = dto.countryCode.orEmpty().uppercase(Locale.ROOT).take(4)
+                    WeatherLocation(
+                        id = "geo_${dto.id ?: WeatherSecurityValidator.locationKey(lat, lon)}",
+                        name = name,
+                        region = WeatherSecurityValidator.sanitizeFeedText(dto.admin1, 60),
+                        country = WeatherSecurityValidator.sanitizeFeedText(dto.country, 60),
+                        countryCode = countryCode,
+                        latitude = lat,
+                        longitude = lon,
+                        timezone = dto.timezone?.take(64).orEmpty().ifBlank { "auto" }
+                    )
+                }
+            }
+        }
+
+    suspend fun fetchOfficialAlerts(location: WeatherLocation): OfficialAlertsResult =
+        withContext(Dispatchers.IO) {
+            val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
+            val now = System.currentTimeMillis()
+            val isBrazil = location.countryCode.equals("BR", ignoreCase = true) ||
+                (location.latitude in -34.0..5.5 && location.longitude in -74.0..-34.0)
+            val isUs = location.countryCode.equals("US", ignoreCase = true) ||
+                (location.latitude in 18.0..72.0 && location.longitude in -179.0..-65.0)
+
+            val result = when {
+                isBrazil -> fetchInmetAlerts(location, now)
+                isUs -> fetchNwsAlerts(location, now)
+                else -> OfficialAlertsResult(
+                    status = OfficialFeedStatus.UNAVAILABLE_REGION,
+                    alerts = emptyList(),
+                    sourceLabel = "Feed governamental não configurado para esta região",
+                    fetchedAtEpochMs = now
+                )
+            }
+
+            if (result.status == OfficialFeedStatus.LOADED || result.status == OfficialFeedStatus.NONE_ACTIVE) {
+                runCatching {
+                    dao.upsertOfficialAlerts(
+                        OfficialAlertEntity(
+                            locationKey = key,
+                            status = result.status.name,
+                            payloadJson = alertsListAdapter.toJson(result.alerts),
+                            fetchedAtEpochMs = now
+                        )
+                    )
+                }
+                return@withContext result
+            }
+
+            // Fallback to cached official alerts if network failed
+            val cached = dao.getOfficialAlerts(key)
+            if (cached != null) {
+                val parsed = runCatching {
+                    alertsListAdapter.fromJson(cached.payloadJson).orEmpty()
+                }.getOrDefault(emptyList())
+                val status = runCatching { OfficialFeedStatus.valueOf(cached.status) }
+                    .getOrDefault(OfficialFeedStatus.FEED_ERROR)
+                return@withContext OfficialAlertsResult(
+                    status = status,
+                    alerts = parsed,
+                    sourceLabel = if (isBrazil) "INMET (cache local)" else if (isUs) "NWS (cache local)" else result.sourceLabel,
+                    fetchedAtEpochMs = cached.fetchedAtEpochMs
+                )
+            }
+            result
+        }
+
+    private suspend fun fetchInmetAlerts(location: WeatherLocation, now: Long): OfficialAlertsResult {
+        return try {
+            val response = inmetAlertsApi.getActiveWarnings()
+            val allWarnings = response.hoje.orEmpty() + response.futuro.orEmpty()
+            val targetName = location.name.lowercase(Locale("pt", "BR"))
+            val targetRegion = location.region.lowercase(Locale("pt", "BR"))
+
+            val matched = allWarnings.filter { warning ->
+                val municipios = warning.municipios.orEmpty().lowercase(Locale("pt", "BR"))
+                val estados = warning.estados.orEmpty().lowercase(Locale("pt", "BR"))
+                (targetName.length >= 3 && municipios.contains(targetName)) ||
+                    (targetRegion.length >= 2 && estados.contains(targetRegion))
+            }.take(6)
+
+            val alerts = matched.mapNotNull { w ->
+                val title = WeatherSecurityValidator.sanitizeFeedText(w.descricao, 120)
+                if (title.isBlank()) return@mapNotNull null
+                val severityText = w.severidade.orEmpty().lowercase(Locale("pt", "BR"))
+                val severity = when {
+                    severityText.contains("grande perigo") -> AlertSeverity.EXTREME
+                    severityText.contains("perigo potencial") -> AlertSeverity.MODERATE
+                    severityText.contains("perigo") -> AlertSeverity.HIGH
+                    else -> AlertSeverity.MODERATE
+                }
+                val description = w.riscos.orEmpty()
+                    .map { WeatherSecurityValidator.sanitizeFeedText(it, 240) }
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                    .ifBlank { "Consulte os detalhes completos no portal oficial do INMET." }
+                val instruction = w.instrucoes.orEmpty()
+                    .map { WeatherSecurityValidator.sanitizeFeedText(it, 240) }
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                    .ifBlank { "Siga as orientações da Defesa Civil local." }
+
+                OfficialAlert(
+                    id = "inmet_${w.id ?: title.hashCode()}",
+                    title = title,
+                    description = description,
+                    instruction = instruction,
+                    severity = severity,
+                    originAgency = "INMET · Instituto Nacional de Meteorologia",
+                    areaLabel = WeatherSecurityValidator.sanitizeFeedText(w.estados ?: location.displayTitle, 100),
+                    issuedAtLabel = formatFeedTimestamp(w.dataInicio),
+                    expiresAtLabel = formatFeedTimestamp(w.dataFim),
+                    safeExternalUrl = WeatherSecurityValidator.validateExternalHttpsUrl(
+                        w.link ?: "https://alertas2.inmet.gov.br/"
+                    )
+                )
+            }
+
+            OfficialAlertsResult(
+                status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
+                alerts = alerts,
+                sourceLabel = "INMET · Feed público oficial",
+                fetchedAtEpochMs = now
+            )
+        } catch (_: Throwable) {
+            OfficialAlertsResult(
+                status = OfficialFeedStatus.FEED_ERROR,
+                alerts = emptyList(),
+                sourceLabel = "INMET temporariamente indisponível",
+                fetchedAtEpochMs = now
+            )
+        }
+    }
+
+    private suspend fun fetchNwsAlerts(location: WeatherLocation, now: Long): OfficialAlertsResult {
+        return try {
+            val point = String.format(Locale.ROOT, "%.4f,%.4f", location.latitude, location.longitude)
+            val response = nwsAlertsApi.getActiveAlerts(point)
+            val alerts = response.features.orEmpty().take(6).mapNotNull { feature ->
+                val p = feature.properties ?: return@mapNotNull null
+                val title = WeatherSecurityValidator.sanitizeFeedText(p.event ?: p.headline, 120)
+                if (title.isBlank()) return@mapNotNull null
+                val severity = when (p.severity?.lowercase(Locale.ROOT)) {
+                    "extreme" -> AlertSeverity.EXTREME
+                    "severe" -> AlertSeverity.HIGH
+                    "moderate" -> AlertSeverity.MODERATE
+                    else -> AlertSeverity.LOW
+                }
+                OfficialAlert(
+                    id = "nws_${feature.id?.hashCode() ?: title.hashCode()}",
+                    title = title,
+                    description = WeatherSecurityValidator.sanitizeFeedText(p.description ?: p.headline, 500),
+                    instruction = WeatherSecurityValidator.sanitizeFeedText(p.instruction, 350)
+                        .ifBlank { "Acompanhe as orientações das autoridades locais." },
+                    severity = severity,
+                    originAgency = WeatherSecurityValidator.sanitizeFeedText(p.senderName, 80)
+                        .ifBlank { "National Weather Service (NWS)" },
+                    areaLabel = WeatherSecurityValidator.sanitizeFeedText(p.areaDesc ?: location.displayTitle, 100),
+                    issuedAtLabel = formatFeedTimestamp(p.effective),
+                    expiresAtLabel = formatFeedTimestamp(p.expires),
+                    safeExternalUrl = WeatherSecurityValidator.validateExternalHttpsUrl(p.web)
+                )
+            }
+            OfficialAlertsResult(
+                status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
+                alerts = alerts,
+                sourceLabel = "NWS · api.weather.gov",
+                fetchedAtEpochMs = now
+            )
+        } catch (_: Throwable) {
+            OfficialAlertsResult(
+                status = OfficialFeedStatus.FEED_ERROR,
+                alerts = emptyList(),
+                sourceLabel = "NWS temporariamente indisponível",
+                fetchedAtEpochMs = now
+            )
+        }
+    }
+
+    suspend fun clearLocalCache() = withContext(Dispatchers.IO) {
+        dao.clearSnapshots()
+        dao.clearOfficialAlerts()
+    }
+
+    private fun mapAndValidateForecast(
+        locationKey: String,
+        location: WeatherLocation,
+        response: OpenMeteoForecastResponse,
+        airQuality: AirQualityData?
+    ): WeatherSnapshot {
+        val currentDto = response.current
+            ?: throw IllegalArgumentException("Missing current weather payload")
+        val tempC = currentDto.temperature2m
+            ?: throw IllegalArgumentException("Missing current temperature")
+        val feelsC = currentDto.apparentTemperature ?: tempC
+        val humidity = currentDto.relativeHumidity2m ?: 50
+        val wind = currentDto.windSpeed10m ?: 0.0
+        val gusts = currentDto.windGusts10m ?: wind
+        val precip = currentDto.precipitation ?: 0.0
+        val pressure = currentDto.pressureMsl ?: 1013.0
+
+        require(WeatherSecurityValidator.isPlausibleTemperatureC(tempC)) { "Invalid temp" }
+        require(WeatherSecurityValidator.isPlausibleTemperatureC(feelsC)) { "Invalid feelsLike" }
+        require(WeatherSecurityValidator.isPlausibleHumidity(humidity.toDouble())) { "Invalid humidity" }
+        require(WeatherSecurityValidator.isPlausibleWindKmh(wind)) { "Invalid wind" }
+        require(WeatherSecurityValidator.isPlausibleWindKmh(gusts)) { "Invalid gusts" }
+        require(WeatherSecurityValidator.isPlausiblePrecipitationMm(precip)) { "Invalid precip" }
+        require(WeatherSecurityValidator.isPlausiblePressureHpa(pressure)) { "Invalid pressure" }
+
+        val hourlyDto = response.hourly
+        val hourlyTimes = hourlyDto?.time.orEmpty()
+        val currentHourPrefix = currentDto.time?.take(13)
+        val startIndex = if (currentHourPrefix != null) {
+            hourlyTimes.indexOfFirst { it.startsWith(currentHourPrefix) }.coerceAtLeast(0)
+        } else 0
+
+        val hourly = hourlyTimes.drop(startIndex).take(36).mapIndexedNotNull { offset, iso ->
+            val idx = startIndex + offset
+            val t = hourlyDto?.temperature2m?.getOrNull(idx) ?: return@mapIndexedNotNull null
+            if (!WeatherSecurityValidator.isPlausibleTemperatureC(t)) return@mapIndexedNotNull null
+            val f = hourlyDto.apparentTemperature?.getOrNull(idx)?.takeIf {
+                WeatherSecurityValidator.isPlausibleTemperatureC(it)
+            } ?: t
+            val pProb = (hourlyDto.precipitationProbability?.getOrNull(idx) ?: 0).coerceIn(0, 100)
+            val pMm = (hourlyDto.precipitation?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 500.0)
+            val wSpeed = (hourlyDto.windSpeed10m?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 450.0)
+            val wGust = (hourlyDto.windGusts10m?.getOrNull(idx) ?: wSpeed).coerceIn(0.0, 450.0)
+            val uv = (hourlyDto.uvIndex?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 20.0)
+            val isDayVal = (hourlyDto.isDay?.getOrNull(idx) ?: 1) == 1
+            val hourLabel = if (offset == 0) "Agora" else extractHourMinute(iso)
+
+            HourlyForecastPoint(
+                isoTime = iso,
+                hourLabel = hourLabel,
+                temperatureC = t,
+                feelsLikeC = f,
+                precipitationProbability = pProb,
+                precipitationMm = pMm,
+                weatherCode = hourlyDto.weatherCode?.getOrNull(idx) ?: 0,
+                windSpeedKmh = wSpeed,
+                windGustsKmh = wGust,
+                uvIndex = uv,
+                isDay = isDayVal
+            )
+        }
+
+        val currentDewPoint = hourlyDto?.dewPoint2m?.getOrNull(startIndex)
+            ?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) } ?: (tempC - 5.0)
+        val currentUv = hourlyDto?.uvIndex?.getOrNull(startIndex)
+            ?.takeIf { WeatherSecurityValidator.isPlausibleUvIndex(it) } ?: 0.0
+        val currentVisibilityKm = (hourlyDto?.visibility?.getOrNull(startIndex) ?: 10_000.0)
+            .let { (it / 1000.0).coerceIn(0.1, 100.0) }
+
+        val dailyDto = response.daily
+        val dailyDates = dailyDto?.time.orEmpty()
+        val daily = dailyDates.take(7).mapIndexedNotNull { idx, dateIso ->
+            val maxT = dailyDto?.temperature2mMax?.getOrNull(idx) ?: return@mapIndexedNotNull null
+            val minT = dailyDto.temperature2mMin?.getOrNull(idx) ?: return@mapIndexedNotNull null
+            if (!WeatherSecurityValidator.isPlausibleTemperatureC(maxT) ||
+                !WeatherSecurityValidator.isPlausibleTemperatureC(minT)
+            ) return@mapIndexedNotNull null
+
+            val sunriseIso = dailyDto.sunrise?.getOrNull(idx).orEmpty()
+            val sunsetIso = dailyDto.sunset?.getOrNull(idx).orEmpty()
+            DailyForecastPoint(
+                isoDate = dateIso,
+                dayLabel = formatDayLabel(dateIso, idx),
+                shortDate = formatShortDate(dateIso),
+                weatherCode = dailyDto.weatherCode?.getOrNull(idx) ?: 0,
+                tempMaxC = maxT,
+                tempMinC = minT,
+                feelsLikeMaxC = dailyDto.apparentTemperatureMax?.getOrNull(idx)?.takeIf {
+                    WeatherSecurityValidator.isPlausibleTemperatureC(it)
+                } ?: maxT,
+                sunriseIso = sunriseIso,
+                sunsetIso = sunsetIso,
+                sunriseLabel = extractHourMinute(sunriseIso),
+                sunsetLabel = extractHourMinute(sunsetIso),
+                uvIndexMax = (dailyDto.uvIndexMax?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 20.0),
+                precipitationSumMm = (dailyDto.precipitationSum?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 1000.0),
+                precipitationProbabilityMax = (dailyDto.precipitationProbabilityMax?.getOrNull(idx) ?: 0).coerceIn(0, 100),
+                windSpeedMaxKmh = (dailyDto.windSpeed10mMax?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 450.0),
+                windGustsMaxKmh = (dailyDto.windGusts10mMax?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 450.0)
+            )
+        }
+
+        val resolvedLocation = location.copy(
+            timezone = response.timezone?.take(64).orEmpty().ifBlank { location.timezone }
+        )
+
+        return WeatherSnapshot(
+            locationKey = locationKey,
+            location = resolvedLocation,
+            current = CurrentConditions(
+                temperatureC = tempC,
+                feelsLikeC = feelsC,
+                humidityPercent = humidity.coerceIn(0, 100),
+                precipitationMm = precip.coerceIn(0.0, 500.0),
+                weatherCode = currentDto.weatherCode ?: 0,
+                cloudCoverPercent = (currentDto.cloudCover ?: 0).coerceIn(0, 100),
+                pressureHpa = pressure,
+                windSpeedKmh = wind,
+                windGustsKmh = gusts,
+                windDirectionDeg = ((currentDto.windDirection10m ?: 0) % 360 + 360) % 360,
+                isDay = (currentDto.isDay ?: 1) == 1,
+                dewPointC = currentDewPoint,
+                uvIndex = currentUv,
+                visibilityKm = currentVisibilityKm
+            ),
+            hourly = hourly,
+            daily = daily,
+            airQuality = airQuality,
+            fetchedAtEpochMs = System.currentTimeMillis(),
+            sourceName = "Open-Meteo",
+            isFromCache = false
+        )
+    }
+
+    private fun extractHourMinute(iso: String): String {
+        val tIndex = iso.indexOf('T')
+        if (tIndex >= 0 && iso.length >= tIndex + 6) {
+            return iso.substring(tIndex + 1, tIndex + 6)
+        }
+        return "--:--"
+    }
+
+    private fun formatDayLabel(isoDate: String, index: Int): String {
+        if (index == 0) return "Hoje"
+        if (index == 1) return "Amanhã"
+        return runCatching {
+            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+            val date = parser.parse(isoDate) ?: return isoDate
+            val cal = Calendar.getInstance().apply { time = date }
+            when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.SUNDAY -> "Domingo"
+                Calendar.MONDAY -> "Segunda"
+                Calendar.TUESDAY -> "Terça"
+                Calendar.WEDNESDAY -> "Quarta"
+                Calendar.THURSDAY -> "Quinta"
+                Calendar.FRIDAY -> "Sexta"
+                Calendar.SATURDAY -> "Sábado"
+                else -> isoDate
+            }
+        }.getOrDefault(isoDate)
+    }
+
+    private fun formatShortDate(isoDate: String): String {
+        return runCatching {
+            val parts = isoDate.split("-")
+            if (parts.size == 3) "${parts[2]}/${parts[1]}" else isoDate
+        }.getOrDefault(isoDate)
+    }
+
+    private fun formatFeedTimestamp(raw: String?): String {
+        if (raw.isNullOrBlank()) return "Horário não informado"
+        val clean = raw.replace("T", " ").take(16)
+        return WeatherSecurityValidator.sanitizeFeedText(clean, 32)
+    }
+
+    private fun SavedLocationEntity.toDomain(): WeatherLocation = WeatherLocation(
+        id = id,
+        name = name,
+        region = region,
+        country = country,
+        countryCode = countryCode,
+        latitude = latitude,
+        longitude = longitude,
+        timezone = timezone,
+        isFromGps = isFromGps
+    )
+}
