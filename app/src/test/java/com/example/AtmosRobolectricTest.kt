@@ -21,7 +21,10 @@ import com.example.domain.model.PreventiveAlertEvaluator
 import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherCategory
 import com.example.domain.model.WeatherSnapshot
+import com.example.data.repository.AppUpdateChecker
+import com.example.data.repository.AppUpdateInfo
 import com.example.ui.OfficialAlertsUiState
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AtmospherePalettes
 import com.example.ui.screens.AlertsScreen
 import com.example.ui.screens.TodayScreen
@@ -29,6 +32,8 @@ import com.example.ui.theme.AtmosTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -231,5 +236,46 @@ class AtmosRobolectricTest {
         assertEquals("10 km", km)
         assertEquals("6,2 mi", mi)
     }
-}
 
+    @Test
+    fun `update checker compares semantic versions correctly`() {
+        assertTrue(AppUpdateChecker.isNewerVersion("1.0", "v1.0.1"))
+        assertTrue(AppUpdateChecker.isNewerVersion("1.9", "v1.10"))
+        assertTrue(AppUpdateChecker.isNewerVersion("1.0", "V2.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0", "v1.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0.0", "v1.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.0", "v1.9.9"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0", ""))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0", "beta"))
+    }
+
+    @Test
+    fun `app update dialog displays version notes and download action`() {
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+        val info = AppUpdateInfo(
+            currentVersion = "1.0",
+            latestVersion = "1.1",
+            title = "Versão 1.1",
+            notes = "Melhorias de fluidez e localização.",
+            downloadUrl = "https://github.com/brunb6b-prog/Meteo/releases/download/v1.1/ATMOS-v1.1.apk",
+            sizeLabel = "14,2 MB"
+        )
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                AppUpdateDialog(
+                    info = info,
+                    palette = palette,
+                    onDownloadClick = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_update_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("download_update_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dismiss_update_button").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Nova versão disponível").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Melhorias de fluidez e localização.").assertIsDisplayed()
+    }
+}

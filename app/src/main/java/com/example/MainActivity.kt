@@ -75,6 +75,7 @@ import com.example.domain.model.WeatherCategory
 import com.example.domain.model.WeatherCodeMapper
 import com.example.ui.AtmosDestination
 import com.example.ui.AtmosViewModel
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AtmospherePalettes
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.AtmosphericPalette
@@ -112,6 +113,9 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val isLocating by viewModel.isLocating.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var currentTab by remember { mutableStateOf(AtmosDestination.TODAY) }
     var showSettings by remember { mutableStateOf(false) }
@@ -209,6 +213,28 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         )
     }
 
+    availableUpdate?.let { updateInfo ->
+        AppUpdateDialog(
+            info = updateInfo,
+            palette = palette,
+            onDownloadClick = { url ->
+                val safeUrl = com.example.core.security.WeatherSecurityValidator.validateExternalHttpsUrl(url)
+                if (safeUrl != null) {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(safeUrl)
+                            )
+                        )
+                    }
+                }
+                viewModel.dismissUpdateDialog()
+            },
+            onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // Dynamic 60fps atmospheric background behind all Liquid Glass surfaces
         AtmosphericBackground(
@@ -286,6 +312,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                 AboutScreen(
                                     palette = palette,
                                     reducedMotion = preferences.reducedMotion,
+                                    isCheckingUpdate = isCheckingUpdate,
+                                    onCheckForUpdate = { viewModel.checkForAppUpdate(userInitiated = true) },
                                     onBack = { showAbout = false },
                                     onClearCache = viewModel::clearLocalCache
                                 )

@@ -66,4 +66,8 @@ object NetworkModule {
     val inmetAlertsApi: InmetAlertsApi by lazy {
         buildRetrofit("https://apiprevmet3.inmet.gov.br/", alertsOkHttpClient).create(InmetAlertsApi::class.java)
     }
+
+    val appUpdateApi: AppUpdateApi by lazy {
+        buildRetrofit("https://api.github.com/", alertsOkHttpClient).create(AppUpdateApi::class.java)
+    }
 }

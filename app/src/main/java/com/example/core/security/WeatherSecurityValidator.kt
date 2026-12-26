@@ -21,7 +21,9 @@ object WeatherSecurityValidator {
         "alerts.weather.gov",
         "www.gov.br",
         "windy.com",
-        "www.windy.com"
+        "www.windy.com",
+        "github.com",
+        "api.github.com"
     )
 
     private val ALLOWED_RADAR_HOSTS = setOf(

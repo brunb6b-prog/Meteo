@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.security.WeatherSecurityValidator
 import com.example.data.local.AtmosDatabase
 import com.example.data.local.AtmosPreferencesStore
+import com.example.data.repository.AppUpdateCheckResult
+import com.example.data.repository.AppUpdateChecker
+import com.example.data.repository.AppUpdateInfo
 import com.example.data.repository.LocationProvider
 import com.example.data.repository.WeatherRepository
 import com.example.domain.model.AlertSeverity
@@ -60,7 +63,8 @@ class AtmosViewModel(
     private val repository: WeatherRepository,
     private val preferencesStore: AtmosPreferencesStore,
     private val locationProvider: LocationProvider,
-    private val notifier: AtmosNotifier
+    private val notifier: AtmosNotifier,
+    private val updateChecker: AppUpdateChecker = AppUpdateChecker()
 ) : AndroidViewModel(application) {
 
     constructor(application: Application) : this(
@@ -68,7 +72,8 @@ class AtmosViewModel(
         repository = WeatherRepository(AtmosDatabase.getInstance(application).atmosDao()),
         preferencesStore = AtmosPreferencesStore(application),
         locationProvider = LocationProvider(application),
-        notifier = AtmosNotifier(application)
+        notifier = AtmosNotifier(application),
+        updateChecker = AppUpdateChecker()
     )
 
     private val _forecastState = MutableStateFlow<ForecastUiState>(ForecastUiState.Loading)
@@ -88,6 +93,12 @@ class AtmosViewModel(
 
     private val _isLocating = MutableStateFlow(false)
     val isLocating: StateFlow<Boolean> = _isLocating.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
     private val searchQueryFlow = MutableStateFlow("")
     private var lastNotifiedAlertKey: String? = null
@@ -137,6 +148,7 @@ class AtmosViewModel(
             val initialLocation = repository.ensureDefaultLocation()
             _activeLocation.value = initialLocation
             loadWeatherFor(initialLocation, showLoadingIfEmpty = true)
+            checkForAppUpdate(userInitiated = false)
         }
 
         viewModelScope.launch {
@@ -147,6 +159,36 @@ class AtmosViewModel(
                     executeCitySearch(query)
                 }
         }
+    }
+
+    fun checkForAppUpdate(userInitiated: Boolean = true) {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            try {
+                when (val result = updateChecker.checkForUpdate()) {
+                    is AppUpdateCheckResult.UpdateAvailable -> {
+                        _availableUpdate.value = result.info
+                    }
+                    is AppUpdateCheckResult.UpToDate -> {
+                        if (userInitiated) {
+                            _statusBanner.value = "Você já está na versão mais recente."
+                        }
+                    }
+                    is AppUpdateCheckResult.Unavailable -> {
+                        if (userInitiated) {
+                            _statusBanner.value = "Não foi possível verificar atualizações agora."
+                        }
+                    }
+                }
+            } finally {
+                _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _availableUpdate.value = null
     }
 
     fun refreshCurrent() {

@@ -1,0 +1,137 @@
+package com.example.data.repository
+
+import com.example.BuildConfig
+import com.example.core.security.WeatherSecurityValidator
+import com.example.data.remote.AppUpdateApi
+import com.example.data.remote.NetworkModule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+import java.util.Locale
+
+data class AppUpdateInfo(
+    val currentVersion: String,
+    val latestVersion: String,
+    val title: String,
+    val notes: String,
+    val downloadUrl: String,
+    val sizeLabel: String?
+)
+
+sealed class AppUpdateCheckResult {
+    data class UpdateAvailable(val info: AppUpdateInfo) : AppUpdateCheckResult()
+    data object UpToDate : AppUpdateCheckResult()
+    data object Unavailable : AppUpdateCheckResult()
+}
+
+/**
+ * Checks public releases for a newer ATMOS version and validates download links
+ * strictly over HTTPS without requesting install permissions or dynamic code loading.
+ */
+class AppUpdateChecker(
+    private val updateApi: AppUpdateApi = NetworkModule.appUpdateApi
+) {
+    suspend fun checkForUpdate(
+        installedVersion: String = BuildConfig.VERSION_NAME
+    ): AppUpdateCheckResult = withContext(Dispatchers.IO) {
+        try {
+            val release = updateApi.getLatestRelease()
+            if (release.draft == true || release.prerelease == true) {
+                return@withContext AppUpdateCheckResult.UpToDate
+            }
+            val rawTag = release.tagName?.trim().orEmpty()
+            if (rawTag.isBlank()) return@withContext AppUpdateCheckResult.UpToDate
+
+            if (!isNewerVersion(installedVersion, rawTag)) {
+                return@withContext AppUpdateCheckResult.UpToDate
+            }
+
+            val apkAsset = release.assets.orEmpty().firstOrNull { asset ->
+                val url = asset.browserDownloadUrl
+                asset.name.orEmpty().endsWith(".apk", ignoreCase = true) &&
+                    !url.isNullOrBlank()
+            }
+
+            val rawUrl = apkAsset?.browserDownloadUrl ?: release.htmlUrl
+            val safeUrl = WeatherSecurityValidator.validateExternalHttpsUrl(rawUrl)
+                ?: return@withContext AppUpdateCheckResult.Unavailable
+
+            val cleanVersion = normalizeVersionDisplay(rawTag)
+            val cleanTitle = WeatherSecurityValidator.sanitizeFeedText(
+                release.name?.takeIf { it.isNotBlank() } ?: "Versão $cleanVersion",
+                80
+            )
+            val cleanNotes = sanitizeReleaseNotes(release.body)
+            val sizeLabel = apkAsset?.size?.let(::formatSizeLabel)
+
+            AppUpdateCheckResult.UpdateAvailable(
+                AppUpdateInfo(
+                    currentVersion = normalizeVersionDisplay(installedVersion),
+                    latestVersion = cleanVersion,
+                    title = cleanTitle,
+                    notes = cleanNotes,
+                    downloadUrl = safeUrl,
+                    sizeLabel = sizeLabel
+                )
+            )
+        } catch (http: HttpException) {
+            // 404 means the repository does not have any published release yet
+            if (http.code() == 404) AppUpdateCheckResult.UpToDate
+            else AppUpdateCheckResult.Unavailable
+        } catch (_: Throwable) {
+            AppUpdateCheckResult.Unavailable
+        }
+    }
+
+    companion object {
+        fun normalizeVersionDisplay(raw: String): String {
+            return raw.trim().removePrefix("v").removePrefix("V").ifBlank { raw.trim() }
+        }
+
+        fun parseVersionSegments(raw: String): List<Int> {
+            val cleaned = normalizeVersionDisplay(raw)
+                .substringBefore("-")
+                .substringBefore("+")
+            if (cleaned.isBlank()) return emptyList()
+            return cleaned.split(".")
+                .mapNotNull { part -> part.filter(Char::isDigit).toIntOrNull() }
+        }
+
+        fun isNewerVersion(current: String, candidate: String): Boolean {
+            val currentParts = parseVersionSegments(current)
+            val candidateParts = parseVersionSegments(candidate)
+            if (currentParts.isEmpty() || candidateParts.isEmpty()) return false
+            val maxLen = maxOf(currentParts.size, candidateParts.size)
+            for (i in 0 until maxLen) {
+                val c = currentParts.getOrElse(i) { 0 }
+                val n = candidateParts.getOrElse(i) { 0 }
+                if (n != c) return n > c
+            }
+            return false
+        }
+
+        private fun sanitizeReleaseNotes(raw: String?): String {
+            if (raw.isNullOrBlank()) return "Melhorias gerais de desempenho e estabilidade."
+            val cleaned = raw
+                .replace(Regex("<[^>]*>"), " ")
+                .replace(Regex("^#+\\s*", RegexOption.MULTILINE), "")
+                .replace("**", "")
+                .replace("`", "")
+                .replace(Regex("\\r\\n"), "\n")
+                .trim()
+                .take(700)
+            return cleaned.ifBlank { "Melhorias gerais de desempenho e estabilidade." }
+        }
+
+        private fun formatSizeLabel(bytes: Long): String? {
+            if (bytes <= 0L) return null
+            val mb = bytes / (1024.0 * 1024.0)
+            return if (mb >= 1.0) {
+                String.format(Locale("pt", "BR"), "%.1f MB", mb)
+            } else {
+                val kb = (bytes / 1024.0).coerceAtLeast(1.0)
+                String.format(Locale("pt", "BR"), "%.0f KB", kb)
+            }
+        }
+    }
+}

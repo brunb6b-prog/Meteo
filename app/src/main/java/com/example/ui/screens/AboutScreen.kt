@@ -26,8 +26,10 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +59,8 @@ import com.example.ui.components.LiquidGlassCard
 fun AboutScreen(
     palette: AtmosphericPalette,
     reducedMotion: Boolean,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdate: () -> Unit = {},
     onBack: () -> Unit,
     onClearCache: () -> Unit,
     modifier: Modifier = Modifier
@@ -131,6 +135,35 @@ fun AboutScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.accent
                         )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = onCheckForUpdate,
+                            enabled = !isCheckingUpdate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent.copy(alpha = 0.20f),
+                                contentColor = palette.accent
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("check_update_button")
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    color = palette.accent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Verificando…", maxLines = 1, softWrap = false)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Procurar atualização", maxLines = 1, softWrap = false)
+                            }
+                        }
                     }
                 }
             }
