@@ -71,16 +71,29 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Prepare APK filename
+      - name: Prepare APK filename and release tag
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            ASSET_NAME="ATMOS-${GITHUB_REF_NAME}.apk"
+            RELEASE_TAG="$GITHUB_REF_NAME"
+            SHOULD_RELEASE="true"
           else
-            ASSET_NAME="ATMOS-debug.apk"
+            VERSION_NAME="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1)"
+            if [ -z "$VERSION_NAME" ]; then
+              VERSION_NAME="1.0"
+            fi
+            RELEASE_TAG="v${VERSION_NAME}"
+            if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+              SHOULD_RELEASE="false"
+            else
+              SHOULD_RELEASE="true"
+            fi
           fi
+          ASSET_NAME="ATMOS-${RELEASE_TAG}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$ASSET_NAME"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
+          echo "SHOULD_RELEASE=$SHOULD_RELEASE" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -89,11 +102,12 @@ jobs:
           path: ${{ env.ASSET_NAME }}
           if-no-files-found: error
 
-      - name: Publish public GitHub Release (on v* tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish public GitHub Release automatically
+        if: env.SHOULD_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: ATMOS ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ATMOS ${{ env.RELEASE_TAG }}
           files: ${{ env.ASSET_NAME }}
           generate_release_notes: true
           make_latest: "true"
