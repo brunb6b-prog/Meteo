@@ -14,9 +14,9 @@
     <string name="cd_search_city">Buscar cidade</string>
     <string name="cd_clear_search">Limpar busca</string>
     <string name="cd_atmos_logo">Logotipo ATMOS</string>
-    <string name="cd_weather_icon">Condição meteorológica</string>
+    <string name="cd_weather_icon">Condição do tempo</string>
     <string name="cd_wind_direction">Direção do vento</string>
     <string name="cd_sun_arc">Trajetória do sol</string>
-    <string name="cd_external_link">Abrir fonte oficial no navegador</string>
-    <string name="preventive_disclaimer">Alerta preventivo local — não substitui comunicados oficiais de emergência (Defesa Civil / INMET).</string>
+    <string name="cd_external_link">Abrir link oficial no navegador</string>
+    <string name="preventive_disclaimer">Aviso preventivo local — não substitui comunicados oficiais de emergência.</string>
 </resources>

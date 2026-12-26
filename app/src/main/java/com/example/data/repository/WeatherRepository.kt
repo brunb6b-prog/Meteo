@@ -288,7 +288,7 @@ class WeatherRepository(
                 return@withContext OfficialAlertsResult(
                     status = status,
                     alerts = parsed,
-                    sourceLabel = if (isBrazil) "INMET (salvo no aparelho)" else if (isUs) "NWS (salvo no aparelho)" else result.sourceLabel,
+                    sourceLabel = if (isBrazil || isUs) "Salvo no aparelho" else result.sourceLabel,
                     fetchedAtEpochMs = cached.fetchedAtEpochMs
                 )
             }
@@ -323,7 +323,7 @@ class WeatherRepository(
                     .map { WeatherSecurityValidator.sanitizeFeedText(it, 240) }
                     .filter { it.isNotBlank() }
                     .joinToString(" ")
-                    .ifBlank { "Consulte os detalhes completos no portal oficial do INMET." }
+                    .ifBlank { "Consulte os detalhes completos no comunicado oficial." }
                 val instruction = w.instrucoes.orEmpty()
                     .map { WeatherSecurityValidator.sanitizeFeedText(it, 240) }
                     .filter { it.isNotBlank() }
@@ -349,14 +349,14 @@ class WeatherRepository(
             OfficialAlertsResult(
                 status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
                 alerts = alerts,
-                sourceLabel = "INMET · Avisos oficiais",
+                sourceLabel = "Avisos oficiais",
                 fetchedAtEpochMs = now
             )
         } catch (_: Throwable) {
             OfficialAlertsResult(
                 status = OfficialFeedStatus.FEED_ERROR,
                 alerts = emptyList(),
-                sourceLabel = "INMET temporariamente indisponível",
+                sourceLabel = "Indisponível no momento",
                 fetchedAtEpochMs = now
             )
         }
@@ -394,14 +394,14 @@ class WeatherRepository(
             OfficialAlertsResult(
                 status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
                 alerts = alerts,
-                sourceLabel = "National Weather Service (EUA)",
+                sourceLabel = "Avisos oficiais",
                 fetchedAtEpochMs = now
             )
         } catch (_: Throwable) {
             OfficialAlertsResult(
                 status = OfficialFeedStatus.FEED_ERROR,
                 alerts = emptyList(),
-                sourceLabel = "NWS temporariamente indisponível",
+                sourceLabel = "Indisponível no momento",
                 fetchedAtEpochMs = now
             )
         }

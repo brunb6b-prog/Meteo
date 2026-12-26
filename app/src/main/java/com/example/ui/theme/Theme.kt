@@ -5,9 +5,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ColorSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF1A293E)
+private val ColorSurfaceVariant = Color(0xFF151F30)
 
 private val AtmosColorScheme = darkColorScheme(
     primary = AtmosIceAccent,
@@ -31,10 +32,10 @@ private val AtmosColorScheme = darkColorScheme(
 )
 
 val AtmosShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp)
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
 )
 
 @Composable

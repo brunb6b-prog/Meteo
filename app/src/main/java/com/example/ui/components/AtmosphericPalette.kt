@@ -4,13 +4,14 @@ import androidx.compose.ui.graphics.Color
 import com.example.domain.model.WeatherCategory
 
 /**
- * Dynamic atmospheric sky palette tuned for sober elegance and guaranteed WCAG AA/AAA
- * text contrast across day, night, sun, rain, storm, fog, and heat conditions.
+ * Rich, sculptural sky palettes tailored to each weather condition and time of day,
+ * with crisp text contrast and soft frosted tonal surface layers.
  */
 data class AtmosphericPalette(
     val skyTop: Color,
     val skyMiddle: Color,
     val skyBottom: Color,
+    val horizonGlow: Color,
     val glassTintTop: Color,
     val glassTintBottom: Color,
     val glassEdgeTop: Color,
@@ -24,112 +25,121 @@ object AtmospherePalettes {
     fun resolve(category: WeatherCategory, isDay: Boolean, temperatureC: Double = 22.0): AtmosphericPalette {
         return when {
             !isDay && category == WeatherCategory.THUNDERSTORM -> AtmosphericPalette(
-                skyTop = Color(0xFF0A0F18),
-                skyMiddle = Color(0xFF151E2E),
-                skyBottom = Color(0xFF212C3E),
-                glassTintTop = Color(0x24FFFFFF),
-                glassTintBottom = Color(0x110D1624),
-                glassEdgeTop = Color(0x40D7E5F5),
-                accent = Color(0xFF9AC0E8),
-                textPrimary = Color(0xFFF3F6FA),
-                textSecondary = Color(0xFFD2DCE8),
-                textMuted = Color(0xFFA0B1C5)
+                skyTop = Color(0xFF06080E),
+                skyMiddle = Color(0xFF101522),
+                skyBottom = Color(0xFF1D2334),
+                horizonGlow = Color(0xFF475C85),
+                glassTintTop = Color(0x1DFFFFFF),
+                glassTintBottom = Color(0x0D0B101B),
+                glassEdgeTop = Color(0x2EE0EAFA),
+                accent = Color(0xFFA8C8F2),
+                textPrimary = Color(0xFFF5F7FA),
+                textSecondary = Color(0xFFD0DAE8),
+                textMuted = Color(0xFF99A6BA)
             )
             !isDay -> AtmosphericPalette(
-                skyTop = Color(0xFF09111F),
-                skyMiddle = Color(0xFF122238),
-                skyBottom = Color(0xFF1C304B),
-                glassTintTop = Color(0x24FFFFFF),
-                glassTintBottom = Color(0x120B1525),
-                glassEdgeTop = Color(0x42D4E4F7),
-                accent = Color(0xFF8FC3EE),
-                textPrimary = Color(0xFFF4F7FB),
-                textSecondary = Color(0xFFD3DFEB),
-                textMuted = Color(0xFFA3B5C8)
+                skyTop = Color(0xFF060A15),
+                skyMiddle = Color(0xFF0E172A),
+                skyBottom = Color(0xFF192742),
+                horizonGlow = Color(0xFF364F7D),
+                glassTintTop = Color(0x1CFFFFFF),
+                glassTintBottom = Color(0x0D08101E),
+                glassEdgeTop = Color(0x2CDCE7F7),
+                accent = Color(0xFFB5CCF0),
+                textPrimary = Color(0xFFF6F8FC),
+                textSecondary = Color(0xFFD2DCEB),
+                textMuted = Color(0xFF9AAABF)
             )
             category == WeatherCategory.THUNDERSTORM -> AtmosphericPalette(
-                skyTop = Color(0xFF141C29),
-                skyMiddle = Color(0xFF233042),
-                skyBottom = Color(0xFF334358),
-                glassTintTop = Color(0x26FFFFFF),
-                glassTintBottom = Color(0x140E1724),
-                glassEdgeTop = Color(0x42DCE8F5),
-                accent = Color(0xFF9BC6EB),
-                textPrimary = Color(0xFFF5F8FC),
-                textSecondary = Color(0xFFD7E1EC),
-                textMuted = Color(0xFFAABACB)
+                skyTop = Color(0xFF0E131D),
+                skyMiddle = Color(0xFF1A2230),
+                skyBottom = Color(0xFF2B3547),
+                horizonGlow = Color(0xFF4D607D),
+                glassTintTop = Color(0x1EFFFFFF),
+                glassTintBottom = Color(0x0E0B1018),
+                glassEdgeTop = Color(0x2EE3EBF5),
+                accent = Color(0xFFA6C9F0),
+                textPrimary = Color(0xFFF6F8FB),
+                textSecondary = Color(0xFFD6DFEB),
+                textMuted = Color(0xFFA3B0C2)
             )
             category in setOf(WeatherCategory.RAIN, WeatherCategory.HEAVY_RAIN, WeatherCategory.DRIZZLE) -> AtmosphericPalette(
-                skyTop = Color(0xFF142434),
-                skyMiddle = Color(0xFF21384D),
-                skyBottom = Color(0xFF314D66),
-                glassTintTop = Color(0x27FFFFFF),
-                glassTintBottom = Color(0x140D1B29),
-                glassEdgeTop = Color(0x45DDEBF7),
-                accent = Color(0xFF8EC8F0),
-                textPrimary = Color(0xFFF4F8FC),
-                textSecondary = Color(0xFFD4E2EE),
-                textMuted = Color(0xFFA7BACB)
+                skyTop = Color(0xFF0B161F),
+                skyMiddle = Color(0xFF152936),
+                skyBottom = Color(0xFF244052),
+                horizonGlow = Color(0xFF3B6A82),
+                glassTintTop = Color(0x1EFFFFFF),
+                glassTintBottom = Color(0x0F0A1822),
+                glassEdgeTop = Color(0x2ED7EDF5),
+                accent = Color(0xFF8FD4E6),
+                textPrimary = Color(0xFFF5F9FB),
+                textSecondary = Color(0xFFD2E2E9),
+                textMuted = Color(0xFF9FB5BF)
             )
             category == WeatherCategory.FOG -> AtmosphericPalette(
-                skyTop = Color(0xFF26333D),
-                skyMiddle = Color(0xFF384752),
-                skyBottom = Color(0xFF4D5D69),
-                glassTintTop = Color(0x2BFFFFFF),
-                glassTintBottom = Color(0x18172128),
-                glassEdgeTop = Color(0x4AE6EDF2),
-                accent = Color(0xFFB7D0E2),
-                textPrimary = Color(0xFFF6F8FA),
-                textSecondary = Color(0xFFDDE4EA),
-                textMuted = Color(0xFFB8C4CE)
+                skyTop = Color(0xFF182128),
+                skyMiddle = Color(0xFF26323B),
+                skyBottom = Color(0xFF3C4B57),
+                horizonGlow = Color(0xFF6B7F8F),
+                glassTintTop = Color(0x21FFFFFF),
+                glassTintBottom = Color(0x12141B21),
+                glassEdgeTop = Color(0x32E7EEF3),
+                accent = Color(0xFFC8DBE8),
+                textPrimary = Color(0xFFF7F9FA),
+                textSecondary = Color(0xFFDBE3E9),
+                textMuted = Color(0xFFAEBCC7)
             )
             category == WeatherCategory.CLOUDY -> AtmosphericPalette(
-                skyTop = Color(0xFF1F2F40),
-                skyMiddle = Color(0xFF304457),
-                skyBottom = Color(0xFF465C70),
-                glassTintTop = Color(0x2AFFFFFF),
-                glassTintBottom = Color(0x16121F2D),
-                glassEdgeTop = Color(0x47E3ECF5),
-                accent = Color(0xFFA3CAE8),
-                textPrimary = Color(0xFFF5F8FB),
-                textSecondary = Color(0xFFD9E3ED),
-                textMuted = Color(0xFFB1C0CF)
+                skyTop = Color(0xFF151E28),
+                skyMiddle = Color(0xFF23313F),
+                skyBottom = Color(0xFF37495A),
+                horizonGlow = Color(0xFF5D768E),
+                glassTintTop = Color(0x20FFFFFF),
+                glassTintBottom = Color(0x10101822),
+                glassEdgeTop = Color(0x30E4EDF5),
+                accent = Color(0xFFBDD4E8),
+                textPrimary = Color(0xFFF6F8FA),
+                textSecondary = Color(0xFFD8E2EC),
+                textMuted = Color(0xFFAAB8C7)
             )
             category == WeatherCategory.SNOW -> AtmosphericPalette(
-                skyTop = Color(0xFF25374A),
-                skyMiddle = Color(0xFF3B5168),
-                skyBottom = Color(0xFF566D84),
-                glassTintTop = Color(0x2DFFFFFF),
-                glassTintBottom = Color(0x18192838),
-                glassEdgeTop = Color(0x52EEF4FA),
-                accent = Color(0xFFC2E1FA),
+                skyTop = Color(0xFF1B2734),
+                skyMiddle = Color(0xFF2E4054),
+                skyBottom = Color(0xFF4B6075),
+                horizonGlow = Color(0xFF8AA5BF),
+                glassTintTop = Color(0x23FFFFFF),
+                glassTintBottom = Color(0x1215212E),
+                glassEdgeTop = Color(0x36F0F5FA),
+                accent = Color(0xFFCDE6FC),
                 textPrimary = Color(0xFFF8FAFC),
-                textSecondary = Color(0xFFE1EBF4),
-                textMuted = Color(0xFFBFD0E0)
+                textSecondary = Color(0xFFE0EAF3),
+                textMuted = Color(0xFFB5C7D8)
             )
-            temperatureC >= 32.0 -> AtmosphericPalette(
-                skyTop = Color(0xFF183A5E),
-                skyMiddle = Color(0xFF2F5577),
-                skyBottom = Color(0xFF6B655D),
-                glassTintTop = Color(0x26FFFFFF),
-                glassTintBottom = Color(0x18131E29),
-                glassEdgeTop = Color(0x4CF5E8D5),
-                accent = Color(0xFFF0C67F),
-                textPrimary = Color(0xFFFBF9F5),
-                textSecondary = Color(0xFFE5DFD5),
-                textMuted = Color(0xFFC4BDB2)
+            temperatureC >= 31.0 -> AtmosphericPalette(
+                skyTop = Color(0xFF182032),
+                skyMiddle = Color(0xFF36313E),
+                skyBottom = Color(0xFF6B4E42),
+                horizonGlow = Color(0xFFC98A5B),
+                glassTintTop = Color(0x20FFFFFF),
+                glassTintBottom = Color(0x12141016),
+                glassEdgeTop = Color(0x32F7E7D5),
+                accent = Color(0xFFF5C588),
+                textPrimary = Color(0xFFFBF8F4),
+                textSecondary = Color(0xFFE8DDD0),
+                textMuted = Color(0xFFC2B4A4)
             )
             else -> AtmosphericPalette(
-                skyTop = Color(0xFF133658),
-                skyMiddle = Color(0xFF23527A),
-                skyBottom = Color(0xFF3C6F96),
-                glassTintTop = Color(0x28FFFFFF),
-                glassTintBottom = Color(0x150F2031),
-                glassEdgeTop = Color(0x4CE3EFFA),
-                accent = Color(0xFF9AD0F5),
-                textPrimary = Color(0xFFF6F9FC),
-                textSecondary = Color(0xFFD9E7F4),
-                textMuted = Color(0xFFB3C7DB)
+                skyTop = Color(0xFF0C2038),
+                skyMiddle = Color(0xFF193C60),
+                skyBottom = Color(0xFF2E5C82),
+                horizonGlow = Color(0xFF6897B8),
+                glassTintTop = Color(0x20FFFFFF),
+                glassTintBottom = Color(0x100A1929),
+                glassEdgeTop = Color(0x30E4F0FA),
+                accent = Color(0xFFF3D29B),
+                textPrimary = Color(0xFFF7F9FC),
+                textSecondary = Color(0xFFD8E4F0),
+                textMuted = Color(0xFFACC0D4)
             )
         }
     }

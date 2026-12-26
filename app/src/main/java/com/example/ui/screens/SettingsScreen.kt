@@ -127,7 +127,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SectionHeaderRow(
                             icon = Icons.Rounded.NotificationsActive,
-                            title = "NOTIFICAÇÕES DO CLIMA",
+                            title = "Notificações",
                             palette = palette
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -285,7 +285,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SectionHeaderRow(
                             icon = Icons.Rounded.Straighten,
-                            title = "UNIDADES",
+                            title = "Unidades",
                             palette = palette
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -358,7 +358,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SectionHeaderRow(
                             icon = Icons.Rounded.Speed,
-                            title = "ANIMAÇÕES E BATERIA",
+                            title = "Animações e bateria",
                             palette = palette
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -406,7 +406,7 @@ fun SettingsScreen(
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "Contrato de uso, privacidade, licenças · v${BuildConfig.VERSION_NAME}",
+                                text = "Termos, privacidade e versão ${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary
                             )
@@ -421,23 +421,33 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Clear saved data (full-width non-wrapping row)
+            // 5. Clear saved data (clean single action, zero source/ad meta line)
             item(key = "data_cleanup") {
                 LiquidGlassCard(
                     palette = palette,
                     reducedMotion = preferences.reducedMotion,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Dados por Open-Meteo · INMET · NWS · Sem anúncios",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dados no aparelho",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Apaga previsões guardadas",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textMuted
+                            )
+                        }
                         TextButton(
                             onClick = onClearCache,
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier.testTag("clear_cache_button")
                         ) {
                             Icon(
@@ -446,9 +456,9 @@ fun SettingsScreen(
                                 tint = palette.accent,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Limpar dados salvos",
+                                text = "Limpar",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.accent,
                                 maxLines = 1,

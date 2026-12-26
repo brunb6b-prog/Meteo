@@ -416,13 +416,13 @@ private fun AtmosFloatingBottomBar(
 ) {
     LiquidGlassCard(
         palette = palette,
-        shape = RoundedCornerShape(30.dp),
+        shape = RoundedCornerShape(34.dp),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-        emphasis = 1.4f,
+        emphasis = 1.25f,
         reducedMotion = reducedMotion,
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 420.dp)
+            .widthIn(max = 390.dp)
             .testTag("floating_bottom_nav")
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -433,27 +433,20 @@ private fun AtmosFloatingBottomBar(
             val indicatorOffsetPx by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = targetOffsetPx,
                 animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.80f,
-                    stiffness = 380f
+                    dampingRatio = 0.82f,
+                    stiffness = 400f
                 ),
                 label = "dockIndicatorOffset"
             )
 
-            // Continuous sliding Liquid Glass capsule behind active item (GPU translation, safe on overshoot)
+            // Sleek active accent-tinted pill behind active tab (GPU translation)
             Box(
                 modifier = Modifier
                     .width(slotWidth)
-                    .height(52.dp)
+                    .height(50.dp)
                     .graphicsLayer { translationX = indicatorOffsetPx }
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                Color.White.copy(alpha = 0.12f)
-                            )
-                        )
-                    )
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(palette.accent.copy(alpha = 0.18f))
             )
 
             Row(
@@ -489,7 +482,7 @@ private fun AtmosFloatingBottomBar(
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = dest.label,
-                                    tint = if (selected) palette.textPrimary else palette.textMuted,
+                                    tint = if (selected) palette.accent else palette.textMuted,
                                     modifier = Modifier.size(21.dp)
                                 )
                                 if (dest == AtmosDestination.ALERTS && activeAlertCount > 0) {
@@ -508,7 +501,7 @@ private fun AtmosFloatingBottomBar(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 ),
-                                color = if (selected) palette.textPrimary else palette.textMuted
+                                color = if (selected) palette.accent else palette.textMuted
                             )
                         }
                     }

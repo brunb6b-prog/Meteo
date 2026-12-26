@@ -106,6 +106,9 @@ class AtmosRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hero_temperature").assertIsDisplayed()
         composeTestRule.onNodeWithTag("hero_human_summary").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("today_list").performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("rain_window_card")
+        )
         composeTestRule.onNodeWithTag("rain_window_card").assertIsDisplayed()
     }
 

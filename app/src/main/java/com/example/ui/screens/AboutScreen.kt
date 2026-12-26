@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -70,12 +69,12 @@ fun AboutScreen(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 680.dp)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 18.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 10.dp),
+                .padding(top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -90,7 +89,7 @@ fun AboutScreen(
             }
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = "Sobre o ATMOS",
+                text = "Sobre",
                 style = MaterialTheme.typography.headlineMedium,
                 color = palette.textPrimary
             )
@@ -109,11 +108,11 @@ fun AboutScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         AtmosLogoMark(
-                            size = 54.dp,
+                            size = 52.dp,
                             primaryColor = palette.textPrimary,
                             secondaryColor = palette.accent
                         )
@@ -132,12 +131,6 @@ fun AboutScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.accent
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Previsão do tempo clara, gratuita e sem anúncios.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary
-                        )
                     }
                 }
             }
@@ -145,8 +138,8 @@ fun AboutScreen(
             item(key = "terms") {
                 ExpandableInfoCard(
                     icon = Icons.Rounded.Description,
-                    title = "Contrato de Uso",
-                    subtitle = "Regras simples para uso do aplicativo",
+                    title = "Termos de uso",
+                    subtitle = "Orientações gerais de uso",
                     isExpanded = expandedSection == "terms",
                     palette = palette,
                     reducedMotion = reducedMotion,
@@ -155,10 +148,9 @@ fun AboutScreen(
                         expandedSection = if (expandedSection == "terms") null else "terms"
                     },
                     body = listOf(
-                        "O ATMOS oferece previsões meteorológicas e avisos preventivos para apoio no dia a dia, de forma gratuita e sem anúncios.",
-                        "As previsões são baseadas em modelos públicos e podem variar em relação às condições reais do momento.",
-                        "Os avisos preventivos do aplicativo são informativos e não substituem comunicados oficiais da Defesa Civil ou do INMET. Em situações de risco, siga sempre as orientações das autoridades locais.",
-                        "O serviço é fornecido no estado em que se encontra e pode ser atualizado continuamente para melhorar precisão e desempenho."
+                        "O ATMOS oferece previsão do tempo e avisos preventivos para apoiar sua rotina diária.",
+                        "As leituras podem variar conforme mudanças rápidas no tempo local.",
+                        "Os avisos preventivos servem como orientação rápida e não substituem comunicados oficiais das autoridades em situações de emergência."
                     )
                 )
             }
@@ -166,7 +158,7 @@ fun AboutScreen(
             item(key = "privacy") {
                 ExpandableInfoCard(
                     icon = Icons.Rounded.PrivacyTip,
-                    title = "Aviso de Privacidade",
+                    title = "Privacidade",
                     subtitle = "Como cuidamos das suas informações",
                     isExpanded = expandedSection == "privacy",
                     palette = palette,
@@ -176,32 +168,9 @@ fun AboutScreen(
                         expandedSection = if (expandedSection == "privacy") null else "privacy"
                     },
                     body = listOf(
-                        "Não exibimos anúncios, não vendemos dados e não criamos perfil de uso.",
-                        "A localização do celular só é consultada quando você toca em atualizar localização, e nunca fica sendo monitorada em segundo plano. Você também pode usar o aplicativo normalmente buscando cidades de forma manual.",
-                        "As cidades salvas, suas preferências e as últimas previsões ficam guardadas apenas no seu próprio aparelho para funcionar mesmo sem internet.",
-                        "Quando você ativa notificações, os alertas são exibidos diretamente pelo aparelho usando os limites que você escolheu."
-                    )
-                )
-            }
-
-            item(key = "licenses") {
-                ExpandableInfoCard(
-                    icon = Icons.Rounded.Code,
-                    title = "Licenças de Código Aberto",
-                    subtitle = "Fontes de dados e bibliotecas utilizadas",
-                    isExpanded = expandedSection == "licenses",
-                    palette = palette,
-                    reducedMotion = reducedMotion,
-                    testTag = "licenses_card",
-                    onToggle = {
-                        expandedSection = if (expandedSection == "licenses") null else "licenses"
-                    },
-                    body = listOf(
-                        "Dados meteorológicos: Open-Meteo (licença CC BY 4.0).",
-                        "Avisos oficiais: INMET (Brasil) e National Weather Service (EUA), quando disponíveis para a região consultada.",
-                        "Nome de bairro por coordenadas: serviço de localização do Android e BigDataCloud (consulta pontual apenas quando solicitada).",
-                        "Tecnologias de código aberto: Jetpack Compose, Material 3, AndroidX Room, DataStore, Kotlin Coroutines, Retrofit, OkHttp e Moshi (licença Apache 2.0).",
-                        "Tipografia: Plus Jakarta Sans e JetBrains Mono (licença SIL Open Font License)."
+                        "A localização só é consultada quando você toca para atualizar sua posição, nunca em segundo plano.",
+                        "Suas cidades salvas e preferências ficam guardadas no seu próprio aparelho.",
+                        "As notificações só são enviadas se você ativar essa opção nos ajustes."
                     )
                 )
             }
@@ -220,7 +189,7 @@ fun AboutScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Remove previsões guardadas para baixar informações novas.",
+                            text = "Remove previsões guardadas para carregar dados novos.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary
                         )
@@ -318,7 +287,7 @@ private fun ExpandableInfoCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .background(Color.White.copy(alpha = 0.10f))
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     body.forEachIndexed { idx, paragraph ->

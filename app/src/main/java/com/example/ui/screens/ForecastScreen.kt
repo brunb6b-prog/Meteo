@@ -198,9 +198,9 @@ fun ForecastScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "PRÓXIMOS 7 DIAS",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textMuted
+                            text = "Próximos 7 dias",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                            color = palette.textSecondary
                         )
                     }
 
@@ -558,12 +558,12 @@ private fun InteractiveTemperatureCurveCard(
             ) {
                 Column {
                     Text(
-                        text = "CURVA TÉRMICA · 24H",
+                        text = "Temperatura · 24h",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textMuted
                     )
                     Text(
-                        text = "Deslize no gráfico para ver cada hora",
+                        text = "Deslize para explorar",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted.copy(alpha = 0.8f)
                     )
@@ -736,7 +736,7 @@ private fun PrecipitationVolumeCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "VOLUME DE CHUVA · 24H",
+                        text = "Volume de chuva · 24h",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textMuted
                     )

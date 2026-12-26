@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 object PreventiveAlertEvaluator {
 
     const val DEFAULT_DISCLAIMER =
-        "Alerta preventivo local — não substitui comunicados oficiais de emergência (Defesa Civil / INMET)."
+        "Aviso preventivo local — não substitui comunicados oficiais de emergência."
 
     fun evaluate(
         snapshot: WeatherSnapshot,

@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -43,14 +42,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Lightweight Liquid Glass surface optimized for silky scrolling at 60/120fps:
- * frosted layered tint, subtle static top specular edge, and spring press feedback.
+ * Refined borderless frosted tonal panel — ultra-soft hairline rim, deep translucent fill,
+ * generous corners, and GPU-friendly spring press feedback.
  */
 @Composable
 fun LiquidGlassCard(
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(28.dp),
     contentPadding: PaddingValues = PaddingValues(18.dp),
     emphasis: Float = 1.0f,
     glidingSheen: Boolean = false,
@@ -61,28 +60,26 @@ fun LiquidGlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null && !reducedMotion) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+        targetValue = if (isPressed && onClick != null && !reducedMotion) 0.978f else 1f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
         label = "glassPressScale"
     )
 
     val fillBrush = remember(palette, emphasis) {
         Brush.verticalGradient(
             colors = listOf(
-                palette.glassTintTop.copy(alpha = (palette.glassTintTop.alpha * emphasis).coerceAtMost(0.30f)),
-                palette.glassTintBottom.copy(alpha = (palette.glassTintBottom.alpha * emphasis).coerceAtMost(0.22f))
+                palette.glassTintTop.copy(alpha = (palette.glassTintTop.alpha * emphasis).coerceAtMost(0.24f)),
+                palette.glassTintBottom.copy(alpha = (palette.glassTintBottom.alpha * emphasis).coerceAtMost(0.16f))
             )
         )
     }
-    val borderBrush = remember(palette) {
-        Brush.linearGradient(
+    val edgeBrush = remember(palette) {
+        Brush.verticalGradient(
             colors = listOf(
-                palette.glassEdgeTop,
-                Color.White.copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.05f)
-            ),
-            start = Offset.Zero,
-            end = Offset(600f, 600f)
+                palette.glassEdgeTop.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.05f),
+                Color.Transparent
+            )
         )
     }
 
@@ -94,33 +91,14 @@ fun LiquidGlassCard(
             }
         }
         .clip(shape)
-        .background(Color(0x32081220))
+        .background(Color(0x2B050912))
         .background(fillBrush)
-        .then(
-            if (glidingSheen) {
-                Modifier.drawWithContent {
-                    drawContent()
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.28f),
-                                Color.Transparent
-                            )
-                        ),
-                        start = Offset(size.width * 0.10f, 0.8f),
-                        end = Offset(size.width * 0.90f, 0.8f),
-                        strokeWidth = 1.4f
-                    )
-                }
-            } else Modifier
-        )
-        .border(width = 0.85.dp, brush = borderBrush, shape = shape)
+        .border(width = 0.6.dp, brush = edgeBrush, shape = shape)
         .let { m ->
             if (onClick != null) {
                 m.clickable(
                     interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple(color = Color.White.copy(alpha = 0.22f)),
+                    indication = androidx.compose.material3.ripple(color = Color.White.copy(alpha = 0.16f)),
                     onClick = onClick
                 )
             } else m
@@ -130,9 +108,6 @@ fun LiquidGlassCard(
     Box(modifier = baseModifier, content = content)
 }
 
-/**
- * Lightweight wrapper kept API-compatible without spawning per-item Animatable loops in LazyColumn.
- */
 @Composable
 fun FluidReveal(
     delayMillis: Int = 0,
@@ -143,9 +118,6 @@ fun FluidReveal(
     Box(modifier = modifier) { content() }
 }
 
-/**
- * Vertical odometer-style animated text for precision temperature updates.
- */
 @Composable
 fun RollingMetricText(
     text: String,
@@ -181,20 +153,17 @@ fun RollingMetricText(
     }
 }
 
-/**
- * Geometric editorial ATMOS logo mark (precision atmospheric arcs + solar sphere).
- */
 @Composable
 fun AtmosLogoMark(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
-    primaryColor: Color = Color(0xFFF3F6FA),
-    secondaryColor: Color = Color(0xFF8FC3EE)
+    primaryColor: Color = Color(0xFFF6F7F9),
+    secondaryColor: Color = Color(0xFFF3D29B)
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val stroke = w * 0.105f
+        val stroke = w * 0.10f
         val cx = w * 0.5f
         val cy = h * 0.5f
 
@@ -205,7 +174,7 @@ fun AtmosLogoMark(
             useCenter = false,
             topLeft = Offset(cx - w * 0.31f, cy - h * 0.31f),
             size = Size(w * 0.62f, h * 0.62f),
-            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
         )
         drawArc(
             color = primaryColor,
@@ -214,9 +183,8 @@ fun AtmosLogoMark(
             useCenter = false,
             topLeft = Offset(cx - w * 0.19f, cy - h * 0.19f),
             size = Size(w * 0.38f, h * 0.38f),
-            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
         )
-
         drawArc(
             color = secondaryColor,
             startAngle = 0f,
@@ -224,20 +192,10 @@ fun AtmosLogoMark(
             useCenter = false,
             topLeft = Offset(cx - w * 0.42f, cy - h * 0.42f),
             size = Size(w * 0.84f, h * 0.84f),
-            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
         )
-        drawArc(
-            color = secondaryColor,
-            startAngle = 0f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(cx - w * 0.31f, cy - h * 0.31f),
-            size = Size(w * 0.62f, h * 0.62f),
-            style = Stroke(width = stroke, cap = StrokeCap.Butt)
-        )
-
         drawCircle(
-            color = primaryColor,
+            color = secondaryColor,
             radius = w * 0.095f,
             center = Offset(cx + w * 0.25f, cy - h * 0.24f)
         )

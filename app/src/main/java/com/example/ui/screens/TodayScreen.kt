@@ -92,6 +92,7 @@ import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherCodeMapper
 import com.example.domain.model.WeatherSnapshot
 import com.example.domain.model.WindUnit
+import com.example.ui.components.AqiRingGauge
 import com.example.ui.components.AtmosLogoMark
 import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.LiquidGlassCard
@@ -101,7 +102,6 @@ import com.example.ui.components.SunHorizonProgressBar
 import com.example.ui.components.WeatherGlyph
 import com.example.ui.components.WindCompassDial
 import com.example.ui.components.isMotionConstrained
-import com.example.ui.components.AqiRingGauge
 import com.example.ui.theme.AtmosAlertAmber
 import com.example.ui.theme.AtmosAlertCoral
 import com.example.ui.theme.AtmosSafeMint
@@ -130,7 +130,7 @@ fun TodayScreen(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 680.dp)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 18.dp)
     ) {
         when (uiState) {
             is ForecastUiState.Loading -> {
@@ -144,25 +144,25 @@ fun TodayScreen(
                     onRefreshClick = onRefresh,
                     onSettingsClick = onOpenSettings
                 )
-                Spacer(modifier = Modifier.height(64.dp))
+                Spacer(modifier = Modifier.height(72.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AtmosLogoMark(
-                        size = 52.dp,
+                        size = 54.dp,
                         primaryColor = palette.textPrimary,
                         secondaryColor = palette.accent
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                     CircularProgressIndicator(
                         color = palette.accent,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(26.dp)
+                        strokeWidth = 2.2.dp,
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Atualizando previsão do tempo…",
+                        text = "Atualizando previsão…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )
@@ -180,7 +180,7 @@ fun TodayScreen(
                     onRefreshClick = onRefresh,
                     onSettingsClick = onOpenSettings
                 )
-                Spacer(modifier = Modifier.height(36.dp))
+                Spacer(modifier = Modifier.height(40.dp))
                 LiquidGlassCard(
                     palette = palette,
                     reducedMotion = preferences.reducedMotion,
@@ -203,20 +203,20 @@ fun TodayScreen(
                             color = palette.textPrimary,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Verifique sua conexão ou selecione outra cidade manualmente.",
+                            text = "Verifique sua conexão ou escolha outra cidade.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = onRefresh,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = palette.accent,
-                                    contentColor = Color(0xFF0A1420)
+                                    contentColor = Color(0xFF0A121C)
                                 ),
                                 modifier = Modifier.testTag("retry_weather_button")
                             ) {
@@ -225,7 +225,7 @@ fun TodayScreen(
                             Button(
                                 onClick = onOpenCities,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White.copy(alpha = 0.16f),
+                                    containerColor = Color.White.copy(alpha = 0.14f),
                                     contentColor = palette.textPrimary
                                 ),
                                 modifier = Modifier.testTag("error_open_cities_button")
@@ -276,14 +276,15 @@ fun TodayScreen(
 
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 122.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.testTag("today_list")
                 ) {
                     item(key = "freshness") {
                         AnimatedVisibility(visible = uiState.offlineNotice != null) {
                             LiquidGlassCard(
                                 palette = palette,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                 reducedMotion = preferences.reducedMotion,
                                 modifier = Modifier
@@ -310,7 +311,7 @@ fun TodayScreen(
                         }
                     }
 
-                    // Draw-phase parallax: reads scroll offset inside graphicsLayer to prevent recomposition
+                    // Open-air sculptural centered Hero (draw-phase parallax only)
                     item(key = "hero") {
                         Box(
                             modifier = Modifier.graphicsLayer {
@@ -320,12 +321,12 @@ fun TodayScreen(
                                     val s = 1f - fraction * 0.08f
                                     scaleX = s
                                     scaleY = s
-                                    alpha = 1f - fraction * 0.55f
-                                    translationY = fraction * 42f
+                                    alpha = 1f - fraction * 0.58f
+                                    translationY = fraction * 44f
                                 }
                             }
                         ) {
-                            HeroTemperatureBlock(
+                            EditorialHeroBlock(
                                 snapshot = snapshot,
                                 today = today,
                                 summary = heroSummary,
@@ -349,6 +350,15 @@ fun TodayScreen(
                         }
                     }
 
+                    item(key = "hourly_strip") {
+                        HourlyForecastCard(
+                            hourly = snapshot.hourly.take(24),
+                            tempUnit = preferences.temperatureUnit,
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette
+                        )
+                    }
+
                     item(key = "rain_window") {
                         RainWindowCard(
                             rainWindow = rainWindow,
@@ -356,15 +366,6 @@ fun TodayScreen(
                             reducedMotion = preferences.reducedMotion,
                             palette = palette,
                             onClick = onOpenForecast
-                        )
-                    }
-
-                    item(key = "hourly_strip") {
-                        HourlyForecastCard(
-                            hourly = snapshot.hourly.take(24),
-                            tempUnit = preferences.temperatureUnit,
-                            reducedMotion = preferences.reducedMotion,
-                            palette = palette
                         )
                     }
 
@@ -431,14 +432,14 @@ fun TodayScreen(
                         ) {
                             CompactMetricTile(
                                 icon = Icons.Rounded.Compress,
-                                label = "PRESSÃO",
+                                label = "Pressão",
                                 value = HumanSummaryGenerator.formatPressure(
                                     snapshot.current.pressureHpa,
                                     preferences.pressureUnit
                                 ),
                                 hint = when {
-                                    snapshot.current.pressureHpa < 1007 -> "Baixa · favorece nuvens"
-                                    snapshot.current.pressureHpa > 1020 -> "Alta · tempo mais firme"
+                                    snapshot.current.pressureHpa < 1007 -> "Baixa · mais nuvens"
+                                    snapshot.current.pressureHpa > 1020 -> "Alta · tempo firme"
                                     else -> "Estável"
                                 },
                                 reducedMotion = preferences.reducedMotion,
@@ -447,7 +448,7 @@ fun TodayScreen(
                             )
                             CompactMetricTile(
                                 icon = Icons.Rounded.Visibility,
-                                label = "VISIBILIDADE",
+                                label = "Visibilidade",
                                 value = HumanSummaryGenerator.formatVisibility(
                                     snapshot.current.visibilityKm,
                                     preferences.visibilityUnit
@@ -482,18 +483,6 @@ fun TodayScreen(
                             palette = palette
                         )
                     }
-
-                    item(key = "footer") {
-                        Text(
-                            text = "Dados por Open-Meteo · Atualizado $updatedAgo · Sem anúncios",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 4.dp)
-                        )
-                    }
                 }
             }
         }
@@ -514,7 +503,7 @@ private fun TodayTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 8.dp),
+            .padding(top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -522,7 +511,7 @@ private fun TodayTopBar(
             palette = palette,
             shape = CircleShape,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            emphasis = 1.15f,
+            emphasis = 1.0f,
             reducedMotion = reducedMotion,
             onClick = onCityClick,
             modifier = Modifier
@@ -531,17 +520,17 @@ private fun TodayTopBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Icon(
                     imageVector = if (isFromGps) Icons.Rounded.MyLocation else Icons.Rounded.LocationOn,
                     contentDescription = stringResource(R.string.cd_city_selector),
                     tint = palette.accent,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = cityTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -549,13 +538,16 @@ private fun TodayTopBar(
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = palette.textSecondary,
+                    tint = palette.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             IconButton(
                 onClick = onRefreshClick,
                 enabled = !isRefreshing,
@@ -592,7 +584,7 @@ private fun TodayTopBar(
 }
 
 @Composable
-private fun HeroTemperatureBlock(
+private fun EditorialHeroBlock(
     snapshot: WeatherSnapshot,
     today: DailyForecastPoint?,
     summary: String,
@@ -611,105 +603,83 @@ private fun HeroTemperatureBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp, start = 4.dp, end = 4.dp)
+            .padding(top = 26.dp, bottom = 18.dp, start = 8.dp, end = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AtmosLogoMark(
-                    size = 18.dp,
-                    primaryColor = palette.textPrimary,
-                    secondaryColor = palette.accent
-                )
-                Text(
-                    text = "ATMOS",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
-                    letterSpacing = 2.6.sp
-                )
-            }
+            WeatherGlyph(
+                weatherCode = current.weatherCode,
+                isDay = current.isDay,
+                tint = palette.accent,
+                size = 20.dp
+            )
             Text(
-                text = if (snapshot.isFromCache) "OFFLINE · $updatedAgo" else "ATUALIZADO $updatedAgo",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted
+                text = conditionLabel,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                color = palette.textSecondary
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            RollingMetricText(
-                text = mainTemp,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontFeatureSettings = "tnum"
-                ),
-                color = palette.textPrimary,
-                reducedMotion = reducedMotion,
-                modifier = Modifier.testTag("hero_temperature")
-            )
-            Column(horizontalAlignment = Alignment.End) {
-                WeatherGlyph(
-                    weatherCode = current.weatherCode,
-                    isDay = current.isDay,
-                    tint = palette.textPrimary,
-                    size = 44.dp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = conditionLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.textPrimary
-                )
-            }
-        }
+        RollingMetricText(
+            text = mainTemp,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            color = palette.textPrimary,
+            reducedMotion = reducedMotion,
+            modifier = Modifier.testTag("hero_temperature")
+        )
+
+        Spacer(modifier = Modifier.height(2.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(top = 2.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "Sensação $feelsLike",
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = palette.textSecondary
             )
             Text(text = "·", color = palette.textMuted)
             Text(
-                text = "Máx $high  Mín $low",
-                style = MaterialTheme.typography.bodyLarge,
+                text = "Máx $high",
+                style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary
+            )
+            Text(
+                text = "Mín $low",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textMuted
             )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        LiquidGlassCard(
-            palette = palette,
-            shape = RoundedCornerShape(18.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
-            emphasis = 1.2f,
-            reducedMotion = reducedMotion,
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = FontWeight.Normal,
+                lineHeight = 22.sp
+            ),
+            color = palette.textPrimary.copy(alpha = 0.90f),
+            textAlign = TextAlign.Center,
             modifier = Modifier
-                .fillMaxWidth()
+                .widthIn(max = 360.dp)
                 .testTag("hero_human_summary")
-        ) {
+        )
+
+        if (snapshot.isFromCache) {
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 22.sp
-                ),
-                color = palette.textPrimary
+                text = "Salvo $updatedAgo",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted
             )
         }
     }
@@ -734,15 +704,11 @@ private fun ActiveAlertInlineBanner(
         else -> AtmosAlertAmber
     }
     val title = if (hasOfficial) officialAlerts.first().title else preventiveAlerts.first().headline
-    val badge = if (hasOfficial) {
-        "OFICIAL · ${officialAlerts.first().originAgency.substringBefore("·").trim()}"
-    } else {
-        "AVISO PREVENTIVO"
-    }
+    val badge = if (hasOfficial) "Comunicado oficial" else "Aviso preventivo"
 
     LiquidGlassCard(
         palette = palette,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         reducedMotion = reducedMotion,
         onClick = onClick,
@@ -759,14 +725,14 @@ private fun ActiveAlertInlineBanner(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.22f)),
+                    .background(accent.copy(alpha = 0.20f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.WarningAmber,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -782,9 +748,84 @@ private fun ActiveAlertInlineBanner(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = palette.textSecondary,
+                tint = palette.textMuted,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun HourlyForecastCard(
+    hourly: List<HourlyForecastPoint>,
+    tempUnit: TemperatureUnit,
+    reducedMotion: Boolean,
+    palette: AtmosphericPalette
+) {
+    LiquidGlassCard(
+        palette = palette,
+        contentPadding = PaddingValues(vertical = 16.dp),
+        reducedMotion = reducedMotion,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Próximas 24 horas",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textMuted,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(hourly, key = { it.isoTime }) { point ->
+                    val isNow = point.hourLabel == "Agora"
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                if (isNow) palette.accent.copy(alpha = 0.20f)
+                                else Color.Transparent
+                            )
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                            .width(50.dp)
+                    ) {
+                        Text(
+                            text = point.hourLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isNow) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            color = if (isNow) palette.textPrimary else palette.textMuted,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(9.dp))
+                        WeatherGlyph(
+                            weatherCode = point.weatherCode,
+                            isDay = point.isDay,
+                            tint = if (isNow) palette.accent else palette.textPrimary,
+                            size = 21.dp
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = if (point.precipitationProbability >= 20) "${point.precipitationProbability}%" else " ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accent
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = HumanSummaryGenerator.formatTemperature(point.temperatureC, tempUnit),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -825,28 +866,13 @@ private fun RainWindowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WaterDrop,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "JANELA DE CHUVA · 12H",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textMuted
-                    )
-                }
+                TileHeader(icon = Icons.Rounded.WaterDrop, label = "Chuva nas próximas 12h", palette = palette)
                 Text(
                     text = if (rainWindow.hasRainSoon) {
-                        "${HumanSummaryGenerator.formatPrecipitation(rainWindow.totalVolumeMm)} · máx ${rainWindow.peakProbability}%"
+                        "${HumanSummaryGenerator.formatPrecipitation(rainWindow.totalVolumeMm)} · ${rainWindow.peakProbability}%"
                     } else "Seco",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (rainWindow.hasRainSoon) palette.accent else palette.textSecondary,
+                    color = if (rainWindow.hasRainSoon) palette.accent else palette.textMuted,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -862,41 +888,38 @@ private fun RainWindowCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             val barColor = palette.accent
-            val trackColor = Color.White.copy(alpha = 0.14f)
+            val trackColor = Color.White.copy(alpha = 0.09f)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(42.dp)
             ) {
                 if (hourly.isEmpty()) return@Canvas
                 val progress = waveReveal.value
                 val slotWidth = size.width / hourly.size
-                val barWidth = (slotWidth * 0.50f).coerceAtLeast(4.dp.toPx())
+                val barWidth = (slotWidth * 0.44f).coerceAtLeast(4.dp.toPx())
                 hourly.forEachIndexed { index, point ->
                     val x = index * slotWidth + (slotWidth - barWidth) / 2f
                     drawRoundRect(
                         color = trackColor,
                         topLeft = Offset(x, 0f),
                         size = Size(barWidth, size.height),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                     )
                     val localProgress = ((progress * 1.4f) - (index * 0.035f)).coerceIn(0f, 1f)
                     val fraction = (point.precipitationProbability / 100f).coerceIn(0f, 1f)
-                    val heightFrac = (if (point.precipitationMm > 0.1) maxOf(fraction, 0.18f) else fraction) * localProgress
+                    val heightFrac = (if (point.precipitationMm > 0.1) maxOf(fraction, 0.2f) else fraction) * localProgress
                     if (heightFrac > 0.02f) {
                         val barH = size.height * heightFrac
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    barColor,
-                                    barColor.copy(alpha = if (point.precipitationMm >= 4.0) 0.85f else 0.55f)
-                                ),
+                                colors = listOf(barColor, barColor.copy(alpha = 0.45f)),
                                 startY = size.height - barH,
                                 endY = size.height
                             ),
                             topLeft = Offset(x, size.height - barH),
                             size = Size(barWidth, barH),
-                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                         )
                     }
                 }
@@ -927,81 +950,6 @@ private fun RainWindowCard(
 }
 
 @Composable
-private fun HourlyForecastCard(
-    hourly: List<HourlyForecastPoint>,
-    tempUnit: TemperatureUnit,
-    reducedMotion: Boolean,
-    palette: AtmosphericPalette
-) {
-    LiquidGlassCard(
-        palette = palette,
-        contentPadding = PaddingValues(vertical = 16.dp),
-        reducedMotion = reducedMotion,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "PRÓXIMAS 24 HORAS",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textMuted,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(hourly, key = { it.isoTime }) { point ->
-                    val isNow = point.hourLabel == "Agora"
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isNow) Color.White.copy(alpha = 0.16f)
-                                else Color.Transparent
-                            )
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                            .width(50.dp)
-                    ) {
-                        Text(
-                            text = point.hourLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isNow) FontWeight.SemiBold else FontWeight.Normal
-                            ),
-                            color = if (isNow) palette.textPrimary else palette.textSecondary,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        WeatherGlyph(
-                            weatherCode = point.weatherCode,
-                            isDay = point.isDay,
-                            tint = palette.textPrimary,
-                            size = 22.dp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (point.precipitationProbability >= 20) "${point.precipitationProbability}%" else " ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.accent
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = HumanSummaryGenerator.formatTemperature(point.temperatureC, tempUnit),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = palette.textPrimary
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WindTile(
     windSpeedKmh: Double,
     windGustsKmh: Double,
@@ -1014,13 +962,13 @@ private fun WindTile(
     LiquidGlassCard(
         palette = palette,
         reducedMotion = reducedMotion,
-        modifier = modifier.height(166.dp)
+        modifier = modifier.height(162.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            TileHeader(icon = Icons.Rounded.Air, label = "VENTO", palette = palette)
+            TileHeader(icon = Icons.Rounded.Air, label = "Vento", palette = palette)
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1045,7 +993,7 @@ private fun WindTile(
                     degrees = windDirectionDeg,
                     accentColor = palette.accent,
                     trackColor = palette.textSecondary,
-                    size = 44.dp
+                    size = 42.dp
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -1072,10 +1020,10 @@ private fun HumidityTile(
     LiquidGlassCard(
         palette = palette,
         reducedMotion = reducedMotion,
-        modifier = modifier.height(166.dp)
+        modifier = modifier.height(162.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            TileHeader(icon = Icons.Rounded.WaterDrop, label = "UMIDADE", palette = palette)
+            TileHeader(icon = Icons.Rounded.WaterDrop, label = "Umidade", palette = palette)
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "$humidityPercent%",
@@ -1083,7 +1031,7 @@ private fun HumidityTile(
                 color = palette.textPrimary
             )
             Text(
-                text = "Ponto de orvalho ${HumanSummaryGenerator.formatTemperature(dewPointC, tempUnit)}",
+                text = "Orvalho ${HumanSummaryGenerator.formatTemperature(dewPointC, tempUnit)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -1123,12 +1071,12 @@ private fun UvIndexTile(
     LiquidGlassCard(
         palette = palette,
         reducedMotion = reducedMotion,
-        modifier = modifier.height(168.dp)
+        modifier = modifier.height(164.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             TileHeader(
                 icon = Icons.Rounded.WbSunny,
-                label = if (isShowingPeak) "UV MÁX." else "ÍNDICE UV",
+                label = if (isShowingPeak) "UV máx." else "Índice UV",
                 palette = palette
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1153,14 +1101,14 @@ private fun UvIndexTile(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
+                    .background(Color.White.copy(alpha = 0.14f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fillFrac)
-                        .height(5.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
                         .background(accentColor)
                 )
@@ -1190,18 +1138,17 @@ private fun SunCycleTile(
     val sunProgress = remember(today, isDay) {
         if (!isDay) 0.0f else computeApproximateSunProgress(sunrise, sunset)
     }
-    val statusLabel = if (isDay) "Durante o dia" else "Após o pôr do sol"
 
     LiquidGlassCard(
         palette = palette,
         reducedMotion = reducedMotion,
-        modifier = modifier.height(168.dp)
+        modifier = modifier.height(164.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            TileHeader(icon = Icons.Rounded.WbSunny, label = "SOL", palette = palette)
+            TileHeader(icon = Icons.Rounded.WbSunny, label = "Sol", palette = palette)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = statusLabel,
+                text = if (isDay) "Durante o dia" else "Após o pôr do sol",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
                 maxLines = 1
@@ -1209,7 +1156,7 @@ private fun SunCycleTile(
             Spacer(modifier = Modifier.weight(1f))
             SunHorizonProgressBar(
                 progress = sunProgress,
-                accentColor = if (isDay) Color(0xFFF0C67F) else palette.accent,
+                accentColor = if (isDay) Color(0xFFF3CFA0) else palette.accent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(22.dp)
@@ -1274,7 +1221,7 @@ private fun AirQualityCard(
                     maxAqi = if (aq.europeanAqi != null) 100 else 150,
                     color = badgeColor,
                     textColor = palette.textPrimary,
-                    size = 68.dp
+                    size = 66.dp
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1282,11 +1229,11 @@ private fun AirQualityCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TileHeader(icon = Icons.Rounded.Eco, label = "QUALIDADE DO AR", palette = palette)
+                    TileHeader(icon = Icons.Rounded.Eco, label = "Qualidade do ar", palette = palette)
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(badgeColor.copy(alpha = 0.2f))
+                            .background(badgeColor.copy(alpha = 0.18f))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -1327,9 +1274,9 @@ private fun AirQualityCard(
 private fun MetricPill(text: String, palette: AtmosphericPalette) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,
@@ -1365,12 +1312,9 @@ private fun MoonPhaseCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            MoonPhaseGlyph(
-                phaseFraction = phaseFraction,
-                size = 64.dp
-            )
+            MoonPhaseGlyph(phaseFraction = phaseFraction, size = 60.dp)
             Column(modifier = Modifier.weight(1f)) {
-                TileHeader(icon = Icons.Rounded.NightsStay, label = "FASE DA LUA", palette = palette)
+                TileHeader(icon = Icons.Rounded.NightsStay, label = "Lua", palette = palette)
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.Bottom,
@@ -1382,7 +1326,7 @@ private fun MoonPhaseCard(
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "$illuminationPercent% visível",
+                        text = "$illuminationPercent%",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,
                         modifier = Modifier.padding(bottom = 2.dp)
@@ -1394,9 +1338,9 @@ private fun MoonPhaseCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
-                    text = "Nascer aprox. $riseHint  ·  Pôr aprox. $setHint",
+                    text = "Nascer $riseHint  ·  Pôr $setHint",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted
                 )
@@ -1420,7 +1364,7 @@ private fun LifestyleTipsSection(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "DICAS DE ESTILO DE VIDA",
+                text = "Dicas para o dia",
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textMuted
             )
@@ -1464,9 +1408,9 @@ private fun LifestyleTipCell(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.055f))
+            .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         Icon(
             imageVector = iconVec,

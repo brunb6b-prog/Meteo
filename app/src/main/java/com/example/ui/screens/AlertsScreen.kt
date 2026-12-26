@@ -127,10 +127,10 @@ fun AlertsScreen(
             // LEVEL 1: Official Public / Government Warnings
             item(key = "level_1_header") {
                 SectionBadgeHeader(
-                    numberLabel = "NÍVEL 1",
+                    numberLabel = "Oficial",
                     title = "Alertas Oficiais",
                     subtitle = if (officialState.sourceLabel.isNotBlank()) officialState.sourceLabel
-                    else "Avisos oficiais (INMET / NWS)",
+                    else "Comunicados da sua região",
                     accent = palette.accent,
                     palette = palette
                 )
@@ -243,7 +243,7 @@ fun AlertsScreen(
             item(key = "level_2_header") {
                 Spacer(modifier = Modifier.height(4.dp))
                 SectionBadgeHeader(
-                    numberLabel = "NÍVEL 2",
+                    numberLabel = "Local",
                     title = "Alertas Preventivos Locais",
                     subtitle = "Baseados na previsão das próximas 24h",
                     accent = AtmosAlertAmber,

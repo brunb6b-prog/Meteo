@@ -277,9 +277,9 @@ fun CitiesScreen(
             // Saved cities
             item(key = "saved_header") {
                 Text(
-                    text = "CIDADES SALVAS",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted,
+                    text = "Cidades salvas",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = palette.textSecondary,
                     modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                 )
             }
@@ -406,9 +406,9 @@ fun CitiesScreen(
             // Quick suggestions for effortless exploration
             item(key = "suggestions_header") {
                 Text(
-                    text = "SUGESTÕES RÁPIDAS",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted,
+                    text = "Sugestões",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = palette.textSecondary,
                     modifier = Modifier.padding(top = 8.dp, start = 4.dp)
                 )
             }

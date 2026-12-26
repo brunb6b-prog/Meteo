@@ -202,19 +202,34 @@ fun AtmosphericBackground(
             )
         )
 
-        // Single smooth drifting volumetric light sphere
-        val driftX = 0.80f + 0.12f * sin(t * 0.21f)
-        val driftY = 0.14f + 0.05f * cos(t * 0.17f)
+        // Soft horizon halo anchored lower-center for atmospheric depth
+        val horizonCenter = Offset(size.width * 0.50f, size.height * 0.44f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.accent.copy(alpha = if (isDay) 0.16f else 0.10f),
+                    palette.horizonGlow.copy(alpha = if (isDay) 0.28f else 0.18f),
+                    Color.Transparent
+                ),
+                center = horizonCenter,
+                radius = size.width * 0.95f
+            ),
+            radius = size.width * 0.95f,
+            center = horizonCenter
+        )
+
+        // Single smooth drifting volumetric light sphere
+        val driftX = 0.78f + 0.10f * sin(t * 0.21f)
+        val driftY = 0.12f + 0.04f * cos(t * 0.17f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    palette.accent.copy(alpha = if (isDay) 0.18f else 0.10f),
                     Color.Transparent
                 ),
                 center = Offset(size.width * driftX, size.height * driftY),
-                radius = size.width * 0.88f
+                radius = size.width * 0.85f
             ),
-            radius = size.width * 0.88f,
+            radius = size.width * 0.85f,
             center = Offset(size.width * driftX, size.height * driftY)
         )
 
