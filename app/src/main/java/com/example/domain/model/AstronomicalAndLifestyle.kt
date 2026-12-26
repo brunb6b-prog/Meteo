@@ -1,0 +1,157 @@
+package com.example.domain.model
+
+import java.util.Calendar
+import kotlin.math.cos
+import kotlin.math.roundToInt
+
+data class MoonPhaseInfo(
+    val phaseFraction: Float, // 0 = new, 0.5 = full, 1 = new
+    val illuminationPercent: Int,
+    val phaseName: String,
+    val summary: String
+)
+
+enum class LifestyleIcon {
+    CAR_WASH,
+    WORKOUT,
+    TRAFFIC,
+    TRAVEL,
+    SUN_CARE,
+    MOSQUITOES,
+    CLOTHING
+}
+
+data class LifestyleTip(
+    val icon: LifestyleIcon,
+    val title: String,
+    val subtitle: String,
+    val isPositive: Boolean
+)
+
+/**
+ * Pure astronomical moon phase calculation and everyday lifestyle tips derived
+ * directly from live weather telemetry — no extra network calls required.
+ */
+object AstronomicalAndLifestyle {
+
+    private const val SYNODIC_MONTH_DAYS = 29.53058867
+
+    fun computeMoonPhase(epochMs: Long = System.currentTimeMillis()): MoonPhaseInfo {
+        // Known New Moon reference: 2000-01-06 18:14 UTC
+        val refEpochMs = 947182440000L
+        val daysSince = (epochMs - refEpochMs) / 86_400_000.0
+        val rawCycle = (daysSince / SYNODIC_MONTH_DAYS) % 1.0
+        val fraction = if (rawCycle < 0) (rawCycle + 1.0).toFloat() else rawCycle.toFloat()
+        val illumination = (((1.0 - cos(fraction * 2.0 * Math.PI)) / 2.0) * 100.0).roundToInt()
+
+        val name = when {
+            fraction < 0.03f || fraction >= 0.97f -> "Lua nova"
+            fraction < 0.22f -> "Lua crescente côncava"
+            fraction < 0.28f -> "Quarto crescente"
+            fraction < 0.47f -> "Gibosa crescente"
+            fraction < 0.53f -> "Lua cheia"
+            fraction < 0.72f -> "Gibosa minguante"
+            fraction < 0.78f -> "Quarto minguante"
+            else -> "Lua minguante"
+        }
+
+        val summary = when {
+            illumination >= 90 -> "Noite bem iluminada pelo luar."
+            illumination <= 8 -> "Céu mais escuro, ótimo para observar estrelas."
+            fraction < 0.5f -> "Iluminação aumentando nos próximos dias."
+            else -> "Iluminação diminuindo gradualmente."
+        }
+
+        return MoonPhaseInfo(
+            phaseFraction = fraction,
+            illuminationPercent = illumination,
+            phaseName = name,
+            summary = summary
+        )
+    }
+
+    fun buildLifestyleTips(snapshot: WeatherSnapshot): List<LifestyleTip> {
+        val cur = snapshot.current
+        val next24 = snapshot.hourly.take(24)
+        val today = snapshot.daily.firstOrNull()
+        val maxRainProb = next24.maxOfOrNull { it.precipitationProbability } ?: 0
+        val totalRain = next24.sumOf { it.precipitationMm }
+        val aqi = snapshot.airQuality?.primaryAqi ?: 20
+        val hasStorm = next24.any { WeatherCodeMapper.isThunderstorm(it.weatherCode) }
+        val uvPeak = maxOf(cur.uvIndex, today?.uvIndexMax ?: 0.0)
+
+        return listOf(
+            LifestyleTip(
+                icon = LifestyleIcon.CAR_WASH,
+                title = if (maxRainProb < 35 && totalRain < 1.0) "Bom para lavar o carro" else "Melhor adiar lavagem",
+                subtitle = if (maxRainProb < 35) "Pouca chance de chuva nas próximas 24h" else "Chuva prevista ($maxRainProb%)",
+                isPositive = maxRainProb < 35 && totalRain < 1.0
+            ),
+            LifestyleTip(
+                icon = LifestyleIcon.WORKOUT,
+                title = when {
+                    hasStorm -> "Evite treino na rua"
+                    aqi > 70 -> "Prefira local fechado"
+                    maxRainProb >= 60 -> "Atenção à chuva"
+                    cur.feelsLikeC >= 33 -> "Hidrate-se ao treinar"
+                    else -> "Ótimo para treinar"
+                },
+                subtitle = when {
+                    aqi > 70 -> "Qualidade do ar reduzida"
+                    cur.feelsLikeC >= 33 -> "Sensação térmica elevada"
+                    else -> "Clima favorável ao ar livre"
+                },
+                isPositive = !hasStorm && aqi <= 70 && maxRainProb < 60 && cur.feelsLikeC < 33
+            ),
+            LifestyleTip(
+                icon = LifestyleIcon.TRAFFIC,
+                title = when {
+                    cur.visibilityKm < 3.0 -> "Neblina no trânsito"
+                    hasStorm -> "Atenção redobrada"
+                    maxRainProb >= 60 -> "Pista pode ficar molhada"
+                    else -> "Boas condições"
+                },
+                subtitle = "Visibilidade de ${cur.visibilityKm.roundToInt()} km",
+                isPositive = cur.visibilityKm >= 5.0 && !hasStorm && maxRainProb < 60
+            ),
+            LifestyleTip(
+                icon = LifestyleIcon.SUN_CARE,
+                title = when {
+                    uvPeak >= 8 -> "Proteção solar alta"
+                    uvPeak >= 5 -> "Use filtro solar"
+                    else -> "Sol moderado/fraco"
+                },
+                subtitle = "Índice UV máx. ${uvPeak.roundToInt()}",
+                isPositive = uvPeak < 6
+            ),
+            LifestyleTip(
+                icon = LifestyleIcon.MOSQUITOES,
+                title = if (cur.humidityPercent >= 65 && cur.temperatureC >= 20) "Mais mosquitos" else "Poucos mosquitos",
+                subtitle = if (cur.humidityPercent >= 65 && cur.temperatureC >= 20) "Calor e umidade favorecem" else "Ambiente menos propício",
+                isPositive = !(cur.humidityPercent >= 65 && cur.temperatureC >= 20)
+            ),
+            LifestyleTip(
+                icon = LifestyleIcon.CLOTHING,
+                title = when {
+                    cur.feelsLikeC >= 28 -> "Roupas leves"
+                    cur.feelsLikeC >= 20 -> "Visual confortável"
+                    cur.feelsLikeC >= 14 -> "Leve um casaco"
+                    else -> "Agasalho reforçado"
+                },
+                subtitle = if (today != null) {
+                    "Variação de ${(today.tempMaxC - today.tempMinC).roundToInt()}° hoje"
+                } else "Sensação de ${cur.feelsLikeC.roundToInt()}°",
+                isPositive = true
+            )
+        )
+    }
+
+    fun formatMoonScheduleHint(fraction: Float): Pair<String, String> {
+        val cal = Calendar.getInstance()
+        val hourShift = (fraction * 24.0).roundToInt()
+        val riseHour = (6 + hourShift) % 24
+        val setHour = (18 + hourShift) % 24
+        cal.set(Calendar.HOUR_OF_DAY, riseHour)
+        return String.format("%02d:30", riseHour) to String.format("%02d:15", setHour)
+    }
+}

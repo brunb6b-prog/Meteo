@@ -24,6 +24,16 @@ object HumanSummaryGenerator {
         WindUnit.MS -> String.format(Locale("pt", "BR"), "%.1f m/s", windKmh / 3.6)
     }
 
+    fun formatPressure(pressureHpa: Double, unit: PressureUnit): String = when (unit) {
+        PressureUnit.HPA -> "${pressureHpa.roundToInt()} hPa"
+        PressureUnit.MMHG -> "${(pressureHpa * 0.750062).roundToInt()} mmHg"
+    }
+
+    fun formatVisibility(visibilityKm: Double, unit: VisibilityUnit): String = when (unit) {
+        VisibilityUnit.KM -> "${visibilityKm.roundToInt()} km"
+        VisibilityUnit.MI -> String.format(Locale("pt", "BR"), "%.1f mi", visibilityKm * 0.621371)
+    }
+
     fun formatPrecipitation(mm: Double): String =
         if (mm < 0.1) "0 mm"
         else if (mm < 10.0) String.format(Locale("pt", "BR"), "%.1f mm", mm)

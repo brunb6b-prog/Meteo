@@ -238,13 +238,13 @@ fun CitiesScreen(
                             }
                             Column {
                                 Text(
-                                    text = "Usar localização aproximada",
+                                    text = "Usar minha localização",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = palette.textPrimary
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Opcional e sob demanda, sem rastreamento em segundo plano.",
+                                    text = "Detecta seu bairro ou cidade na hora, sem monitorar depois.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.textSecondary
                                 )
@@ -267,7 +267,7 @@ fun CitiesScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else {
-                                Text("Atualizar")
+                                Text("Atualizar", maxLines = 1, softWrap = false)
                             }
                         }
                     }

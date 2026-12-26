@@ -258,7 +258,7 @@ class WeatherRepository(
                 else -> OfficialAlertsResult(
                     status = OfficialFeedStatus.UNAVAILABLE_REGION,
                     alerts = emptyList(),
-                    sourceLabel = "Feed governamental não configurado para esta região",
+                    sourceLabel = "Sem avisos oficiais cadastrados para esta região",
                     fetchedAtEpochMs = now
                 )
             }
@@ -288,7 +288,7 @@ class WeatherRepository(
                 return@withContext OfficialAlertsResult(
                     status = status,
                     alerts = parsed,
-                    sourceLabel = if (isBrazil) "INMET (cache local)" else if (isUs) "NWS (cache local)" else result.sourceLabel,
+                    sourceLabel = if (isBrazil) "INMET (salvo no aparelho)" else if (isUs) "NWS (salvo no aparelho)" else result.sourceLabel,
                     fetchedAtEpochMs = cached.fetchedAtEpochMs
                 )
             }
@@ -349,7 +349,7 @@ class WeatherRepository(
             OfficialAlertsResult(
                 status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
                 alerts = alerts,
-                sourceLabel = "INMET · Feed público oficial",
+                sourceLabel = "INMET · Avisos oficiais",
                 fetchedAtEpochMs = now
             )
         } catch (_: Throwable) {
@@ -394,7 +394,7 @@ class WeatherRepository(
             OfficialAlertsResult(
                 status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
                 alerts = alerts,
-                sourceLabel = "NWS · api.weather.gov",
+                sourceLabel = "National Weather Service (EUA)",
                 fetchedAtEpochMs = now
             )
         } catch (_: Throwable) {

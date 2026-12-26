@@ -9,6 +9,7 @@
         <domain includeSubdomains="true">open-meteo.com</domain>
         <domain includeSubdomains="true">weather.gov</domain>
         <domain includeSubdomains="true">inmet.gov.br</domain>
+        <domain includeSubdomains="true">bigdatacloud.net</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

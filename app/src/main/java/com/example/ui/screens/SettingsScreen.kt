@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -43,16 +46,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.AlertThresholds
+import com.example.domain.model.PressureUnit
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.UserPreferences
+import com.example.domain.model.VisibilityUnit
 import com.example.domain.model.WindUnit
 import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.isMotionConstrained
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
@@ -60,10 +67,13 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onTemperatureUnitChange: (TemperatureUnit) -> Unit,
     onWindUnitChange: (WindUnit) -> Unit,
+    onPressureUnitChange: (PressureUnit) -> Unit,
+    onVisibilityUnitChange: (VisibilityUnit) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onAlertThresholdsChange: (AlertThresholds) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onSendTestNotification: () -> Unit,
+    onOpenAbout: () -> Unit,
     onClearCache: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,7 +107,7 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = "Ajustes & Privacidade",
+                text = "Ajustes",
                 style = MaterialTheme.typography.headlineMedium,
                 color = palette.textPrimary
             )
@@ -107,128 +117,24 @@ fun SettingsScreen(
             contentPadding = PaddingValues(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Units
-            item(key = "units") {
-                LiquidGlassCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
+            // 1. Notifications
+            item(key = "notifications_config") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "UNIDADES",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textMuted
+                        SectionHeaderRow(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = "NOTIFICAÇÕES DO CLIMA",
+                            palette = palette
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Temperatura",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = palette.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TemperatureUnit.entries.forEach { unit ->
-                                FilterChip(
-                                    selected = preferences.temperatureUnit == unit,
-                                    onClick = { onTemperatureUnitChange(unit) },
-                                    label = { Text(unit.label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = palette.accent,
-                                        selectedLabelColor = Color(0xFF0A1420),
-                                        containerColor = Color.White.copy(alpha = 0.08f),
-                                        labelColor = palette.textPrimary
-                                    ),
-                                    modifier = Modifier.testTag("temp_unit_${unit.name.lowercase()}")
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Velocidade do vento",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = palette.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            WindUnit.entries.forEach { unit ->
-                                FilterChip(
-                                    selected = preferences.windUnit == unit,
-                                    onClick = { onWindUnitChange(unit) },
-                                    label = { Text(unit.label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = palette.accent,
-                                        selectedLabelColor = Color(0xFF0A1420),
-                                        containerColor = Color.White.copy(alpha = 0.08f),
-                                        labelColor = palette.textPrimary
-                                    ),
-                                    modifier = Modifier.testTag("wind_unit_${unit.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Motion & Battery
-            item(key = "motion") {
-                LiquidGlassCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Speed,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "ANIMAÇÕES E BATERIA",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textMuted
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SettingSwitchRow(
-                            title = "Reduzir animações atmosféricas",
-                            subtitle = if (systemMotionConstrained) {
-                                "Economia de bateria ou redução de movimento do Android já está ativa."
-                            } else {
-                                "Mantém o céu estático para economizar bateria e reduzir distrações."
-                            },
-                            checked = preferences.reducedMotion || systemMotionConstrained,
-                            palette = palette,
-                            testTag = "reduced_motion_switch",
-                            onCheckedChange = onReducedMotionChange
-                        )
-                    }
-                }
-            }
-
-            // Preventive Alert Rules & Notifications
-            item(key = "alerts_config") {
-                LiquidGlassCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "ALERTAS PREVENTIVOS LOCAIS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textMuted
-                            )
-                        }
                         Spacer(modifier = Modifier.height(10.dp))
 
                         SettingSwitchRow(
-                            title = "Notificações no aparelho",
-                            subtitle = "Avisa quando chuva, tempestade ou vento atingem seus limites.",
+                            title = "Notificações ativas",
+                            subtitle = "Receba avisos de chuva, vento e resumo do dia.",
                             checked = thresholds.notificationsEnabled,
                             palette = palette,
                             testTag = "notifications_master_switch",
@@ -236,14 +142,54 @@ fun SettingsScreen(
                                 if (enable) {
                                     onRequestNotificationPermission()
                                 } else {
-                                    onAlertThresholdsChange(thresholds.copy(notificationsEnabled = false))
+                                    onAlertThresholdsChange(
+                                        thresholds.copy(
+                                            notificationsEnabled = false,
+                                            ongoingLiveEnabled = false
+                                        )
+                                    )
                                 }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SettingSwitchRow(
+                            title = "Clima em tempo real na barra",
+                            subtitle = "Mostra temperatura e condição atual discretamente.",
+                            checked = thresholds.ongoingLiveEnabled,
+                            palette = palette,
+                            testTag = "ongoing_live_switch",
+                            onCheckedChange = { enable ->
+                                if (enable && !thresholds.notificationsEnabled) {
+                                    onRequestNotificationPermission()
+                                }
+                                onAlertThresholdsChange(thresholds.copy(ongoingLiveEnabled = enable))
+                            }
+                        )
+                        SettingSwitchRow(
+                            title = "Resumo diário",
+                            subtitle = "Ex.: \"Seu bairro, 23°~35° · toque para ver\".",
+                            checked = thresholds.dailySummaryEnabled,
+                            palette = palette,
+                            testTag = "daily_summary_switch",
+                            onCheckedChange = {
+                                onAlertThresholdsChange(thresholds.copy(dailySummaryEnabled = it))
+                            }
+                        )
+                        SettingSwitchRow(
+                            title = "Previsão semanal",
+                            subtitle = "Panorama leve para planejar a semana.",
+                            checked = thresholds.weeklyForecastEnabled,
+                            palette = palette,
+                            testTag = "weekly_forecast_switch",
+                            onCheckedChange = {
+                                onAlertThresholdsChange(thresholds.copy(weeklyForecastEnabled = it))
                             }
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
                         SettingSwitchRow(
-                            title = "Chuva intensa",
+                            title = "Alerta de chuva",
                             subtitle = "Avisar a partir de ${thresholds.rainHourlyMmThreshold.roundToInt()} mm/h",
                             checked = thresholds.rainEnabled,
                             palette = palette,
@@ -288,22 +234,22 @@ fun SettingsScreen(
 
                         SettingSwitchRow(
                             title = "Tempestade e raios",
-                            subtitle = "Baseado em códigos meteorológicos de trovoada",
+                            subtitle = "Avisa quando houver previsão de trovoadas.",
                             checked = thresholds.stormEnabled,
                             palette = palette,
                             testTag = "storm_alert_switch",
                             onCheckedChange = { onAlertThresholdsChange(thresholds.copy(stormEnabled = it)) }
                         )
                         SettingSwitchRow(
-                            title = "Calor e índice UV elevado",
-                            subtitle = "Sensação ≥ 36 °C ou UV ≥ 8",
+                            title = "Calor e sol forte",
+                            subtitle = "Sensação acima de 36 °C ou UV alto.",
                             checked = thresholds.heatUvEnabled,
                             palette = palette,
                             testTag = "heat_uv_alert_switch",
                             onCheckedChange = { onAlertThresholdsChange(thresholds.copy(heatUvEnabled = it)) }
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = onSendTestNotification,
                             colors = ButtonDefaults.buttonColors(
@@ -313,7 +259,11 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("test_notification_button")
                         ) {
-                            Text("Testar notificação local")
+                            Text(
+                                text = "Testar notificação",
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -325,66 +275,247 @@ fun SettingsScreen(
                 }
             }
 
-            // Security, Privacy & Open Data Transparency
-            item(key = "security") {
-                LiquidGlassCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
+            // 2. Units
+            item(key = "units") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "SEGURANÇA E TRANSPARÊNCIA",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textMuted
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SecurityBullet("Conexões exclusivamente HTTPS/TLS 1.2+ (tráfego em texto claro bloqueado).", palette)
-                        SecurityBullet("Zero chaves privadas, anúncios, rastreadores ou WebViews embarcadas.", palette)
-                        SecurityBullet("Validação estrita dos dados meteorológicos e links externos antes de abrir.", palette)
-                        SecurityBullet("Localização opcional e aproximada; busca manual funciona sem GPS.", palette)
-                        SecurityBullet("Backup em nuvem desativado para o cache local do aplicativo.", palette)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Dados: Open-Meteo · INMET · NWS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted
-                            )
-                            TextButton(
-                                onClick = onClearCache,
-                                modifier = Modifier.testTag("clear_cache_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteSweep,
-                                    contentDescription = null,
-                                    tint = palette.accent,
-                                    modifier = Modifier.size(16.dp)
+                        SectionHeaderRow(
+                            icon = Icons.Rounded.Straighten,
+                            title = "UNIDADES",
+                            palette = palette
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        UnitLabel("Temperatura", palette)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TemperatureUnit.entries.forEach { unit ->
+                                UnitChip(
+                                    label = unit.label,
+                                    selected = preferences.temperatureUnit == unit,
+                                    palette = palette,
+                                    testTag = "temp_unit_${unit.name.lowercase()}",
+                                    onClick = { onTemperatureUnitChange(unit) }
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Limpar cache",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = palette.accent
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        UnitLabel("Velocidade do vento", palette)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WindUnit.entries.forEach { unit ->
+                                UnitChip(
+                                    label = unit.label,
+                                    selected = preferences.windUnit == unit,
+                                    palette = palette,
+                                    testTag = "wind_unit_${unit.name.lowercase()}",
+                                    onClick = { onWindUnitChange(unit) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        UnitLabel("Pressão do ar", palette)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PressureUnit.entries.forEach { unit ->
+                                UnitChip(
+                                    label = unit.label,
+                                    selected = preferences.pressureUnit == unit,
+                                    palette = palette,
+                                    testTag = "pressure_unit_${unit.name.lowercase()}",
+                                    onClick = { onPressureUnitChange(unit) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        UnitLabel("Visibilidade", palette)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            VisibilityUnit.entries.forEach { unit ->
+                                UnitChip(
+                                    label = unit.label,
+                                    selected = preferences.visibilityUnit == unit,
+                                    palette = palette,
+                                    testTag = "visibility_unit_${unit.name.lowercase()}",
+                                    onClick = { onVisibilityUnitChange(unit) }
                                 )
                             }
                         }
                     }
                 }
             }
+
+            // 3. Animations & Battery
+            item(key = "motion") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SectionHeaderRow(
+                            icon = Icons.Rounded.Speed,
+                            title = "ANIMAÇÕES E BATERIA",
+                            palette = palette
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = "Reduzir animações",
+                            subtitle = if (systemMotionConstrained) {
+                                "Economia de bateria ou redução de movimento do celular já está ativa."
+                            } else {
+                                "Deixa o fundo mais calmo para economizar bateria."
+                            },
+                            checked = preferences.reducedMotion || systemMotionConstrained,
+                            palette = palette,
+                            testTag = "reduced_motion_switch",
+                            onCheckedChange = onReducedMotionChange
+                        )
+                    }
+                }
+            }
+
+            // 4. About & Data (clean, jargon-free)
+            item(key = "about") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    onClick = onOpenAbout,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_about_button")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sobre o ATMOS",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Contrato de uso, privacidade, licenças · v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = palette.textMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            // 5. Clear saved data (full-width non-wrapping row)
+            item(key = "data_cleanup") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Dados por Open-Meteo · INMET · NWS · Sem anúncios",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = onClearCache,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("clear_cache_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Limpar dados salvos",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.accent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    palette: AtmosphericPalette
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textMuted
+        )
+    }
+}
+
+@Composable
+private fun UnitLabel(text: String, palette: AtmosphericPalette) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        color = palette.textPrimary
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+}
+
+@Composable
+private fun UnitChip(
+    label: String,
+    selected: Boolean,
+    palette: AtmosphericPalette,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text = label, maxLines = 1, softWrap = false) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = palette.accent,
+            selectedLabelColor = Color(0xFF0A1420),
+            containerColor = Color.White.copy(alpha = 0.08f),
+            labelColor = palette.textPrimary
+        ),
+        modifier = Modifier.testTag(testTag)
+    )
 }
 
 @Composable
@@ -425,29 +556,6 @@ private fun SettingSwitchRow(
                 uncheckedTrackColor = Color.White.copy(alpha = 0.14f)
             ),
             modifier = Modifier.testTag(testTag)
-        )
-    }
-}
-
-@Composable
-private fun SecurityBullet(text: String, palette: AtmosphericPalette) {
-    Row(
-        modifier = Modifier.padding(vertical = 3.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Shield,
-            contentDescription = null,
-            tint = palette.accent,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(14.dp)
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.textSecondary
         )
     }
 }

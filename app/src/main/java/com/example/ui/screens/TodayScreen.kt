@@ -28,14 +28,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocalCarWash
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PestControl
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -50,7 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,15 +71,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.AlertSeverity
+import com.example.domain.model.AstronomicalAndLifestyle
 import com.example.domain.model.DailyForecastPoint
 import com.example.domain.model.ForecastUiState
 import com.example.domain.model.HourlyForecastPoint
 import com.example.domain.model.HumanSummaryGenerator
+import com.example.domain.model.LifestyleIcon
+import com.example.domain.model.LifestyleTip
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.PreventiveAlert
 import com.example.domain.model.RainWindowInfo
@@ -86,13 +94,14 @@ import com.example.domain.model.WeatherSnapshot
 import com.example.domain.model.WindUnit
 import com.example.ui.components.AtmosLogoMark
 import com.example.ui.components.AtmosphericPalette
-import com.example.ui.components.FluidReveal
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.MoonPhaseGlyph
 import com.example.ui.components.RollingMetricText
-import com.example.ui.components.SunTrajectoryArc
+import com.example.ui.components.SunHorizonProgressBar
 import com.example.ui.components.WeatherGlyph
 import com.example.ui.components.WindCompassDial
 import com.example.ui.components.isMotionConstrained
+import com.example.ui.components.AqiRingGauge
 import com.example.ui.theme.AtmosAlertAmber
 import com.example.ui.theme.AtmosAlertCoral
 import com.example.ui.theme.AtmosSafeMint
@@ -153,7 +162,7 @@ fun TodayScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Obtendo leitura atmosférica segura…",
+                        text = "Atualizando previsão do tempo…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )
@@ -174,7 +183,6 @@ fun TodayScreen(
                 Spacer(modifier = Modifier.height(36.dp))
                 LiquidGlassCard(
                     palette = palette,
-                    glidingSheen = true,
                     reducedMotion = preferences.reducedMotion,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -192,13 +200,15 @@ fun TodayScreen(
                         Text(
                             text = uiState.userMessage,
                             style = MaterialTheme.typography.titleMedium,
-                            color = palette.textPrimary
+                            color = palette.textPrimary,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Verifique sua conexão ou selecione outra cidade manualmente.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary
+                            color = palette.textSecondary,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(18.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,7 +220,7 @@ fun TodayScreen(
                                 ),
                                 modifier = Modifier.testTag("retry_weather_button")
                             ) {
-                                Text("Tentar novamente")
+                                Text("Tentar novamente", maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = onOpenCities,
@@ -220,7 +230,7 @@ fun TodayScreen(
                                 ),
                                 modifier = Modifier.testTag("error_open_cities_button")
                             ) {
-                                Text("Buscar cidade")
+                                Text("Buscar cidade", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -231,12 +241,7 @@ fun TodayScreen(
                 val snapshot = uiState.snapshot
                 val today = snapshot.daily.firstOrNull()
                 val listState = rememberLazyListState()
-                val heroScrollFraction by remember {
-                    derivedStateOf {
-                        if (listState.firstVisibleItemIndex > 0) 1f
-                        else (listState.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
-                    }
-                }
+
                 val rainWindow = remember(snapshot.hourly) {
                     HumanSummaryGenerator.computeRainWindow(snapshot.hourly)
                 }
@@ -250,6 +255,12 @@ fun TodayScreen(
                 }
                 val updatedAgo = remember(snapshot.fetchedAtEpochMs) {
                     HumanSummaryGenerator.formatRelativeAge(snapshot.fetchedAtEpochMs)
+                }
+                val moonPhase = remember(snapshot.fetchedAtEpochMs) {
+                    AstronomicalAndLifestyle.computeMoonPhase(snapshot.fetchedAtEpochMs)
+                }
+                val lifestyleTips = remember(snapshot) {
+                    AstronomicalAndLifestyle.buildLifestyleTips(snapshot)
                 }
 
                 TodayTopBar(
@@ -265,8 +276,8 @@ fun TodayScreen(
 
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "freshness") {
                         AnimatedVisibility(visible = uiState.offlineNotice != null) {
@@ -299,63 +310,26 @@ fun TodayScreen(
                         }
                     }
 
-                    // Scroll-linked parallax Hero Temperature Block
+                    // Draw-phase parallax: reads scroll offset inside graphicsLayer to prevent recomposition
                     item(key = "hero") {
                         Box(
                             modifier = Modifier.graphicsLayer {
                                 if (motionAllowed) {
-                                    val s = 1f - heroScrollFraction * 0.11f
+                                    val fraction = if (listState.firstVisibleItemIndex > 0) 1f
+                                    else (listState.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
+                                    val s = 1f - fraction * 0.08f
                                     scaleX = s
                                     scaleY = s
-                                    alpha = 1f - heroScrollFraction * 0.62f
-                                    translationY = heroScrollFraction * 54f
+                                    alpha = 1f - fraction * 0.55f
+                                    translationY = fraction * 42f
                                 }
                             }
                         ) {
-                            FluidReveal(delayMillis = 0, reducedMotion = preferences.reducedMotion) {
-                                HeroTemperatureBlock(
-                                    snapshot = snapshot,
-                                    today = today,
-                                    summary = heroSummary,
-                                    updatedAgo = updatedAgo,
-                                    tempUnit = preferences.temperatureUnit,
-                                    reducedMotion = preferences.reducedMotion,
-                                    palette = palette
-                                )
-                            }
-                        }
-                    }
-
-                    if (officialAlerts.isNotEmpty() || preventiveAlerts.isNotEmpty()) {
-                        item(key = "alert_banner") {
-                            FluidReveal(delayMillis = 60, reducedMotion = preferences.reducedMotion) {
-                                ActiveAlertInlineBanner(
-                                    officialAlerts = officialAlerts,
-                                    preventiveAlerts = preventiveAlerts,
-                                    reducedMotion = preferences.reducedMotion,
-                                    palette = palette,
-                                    onClick = onOpenAlerts
-                                )
-                            }
-                        }
-                    }
-
-                    item(key = "rain_window") {
-                        FluidReveal(delayMillis = 90, reducedMotion = preferences.reducedMotion) {
-                            RainWindowCard(
-                                rainWindow = rainWindow,
-                                hourly = snapshot.hourly.take(12),
-                                reducedMotion = preferences.reducedMotion,
-                                palette = palette,
-                                onClick = onOpenForecast
-                            )
-                        }
-                    }
-
-                    item(key = "hourly_strip") {
-                        FluidReveal(delayMillis = 140, reducedMotion = preferences.reducedMotion) {
-                            HourlyForecastCard(
-                                hourly = snapshot.hourly.take(24),
+                            HeroTemperatureBlock(
+                                snapshot = snapshot,
+                                today = today,
+                                summary = heroSummary,
+                                updatedAgo = updatedAgo,
                                 tempUnit = preferences.temperatureUnit,
                                 reducedMotion = preferences.reducedMotion,
                                 palette = palette
@@ -363,66 +337,91 @@ fun TodayScreen(
                         }
                     }
 
+                    if (officialAlerts.isNotEmpty() || preventiveAlerts.isNotEmpty()) {
+                        item(key = "alert_banner") {
+                            ActiveAlertInlineBanner(
+                                officialAlerts = officialAlerts,
+                                preventiveAlerts = preventiveAlerts,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                onClick = onOpenAlerts
+                            )
+                        }
+                    }
+
+                    item(key = "rain_window") {
+                        RainWindowCard(
+                            rainWindow = rainWindow,
+                            hourly = snapshot.hourly.take(12),
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette,
+                            onClick = onOpenForecast
+                        )
+                    }
+
+                    item(key = "hourly_strip") {
+                        HourlyForecastCard(
+                            hourly = snapshot.hourly.take(24),
+                            tempUnit = preferences.temperatureUnit,
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette
+                        )
+                    }
+
                     item(key = "grid_row_1") {
-                        FluidReveal(delayMillis = 190, reducedMotion = preferences.reducedMotion) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                WindTile(
-                                    windSpeedKmh = snapshot.current.windSpeedKmh,
-                                    windGustsKmh = snapshot.current.windGustsKmh,
-                                    windDirectionDeg = snapshot.current.windDirectionDeg,
-                                    windUnit = preferences.windUnit,
-                                    reducedMotion = preferences.reducedMotion,
-                                    palette = palette,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                HumidityTile(
-                                    humidityPercent = snapshot.current.humidityPercent,
-                                    dewPointC = snapshot.current.dewPointC,
-                                    tempUnit = preferences.temperatureUnit,
-                                    reducedMotion = preferences.reducedMotion,
-                                    palette = palette,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            WindTile(
+                                windSpeedKmh = snapshot.current.windSpeedKmh,
+                                windGustsKmh = snapshot.current.windGustsKmh,
+                                windDirectionDeg = snapshot.current.windDirectionDeg,
+                                windUnit = preferences.windUnit,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                modifier = Modifier.weight(1f)
+                            )
+                            HumidityTile(
+                                humidityPercent = snapshot.current.humidityPercent,
+                                dewPointC = snapshot.current.dewPointC,
+                                tempUnit = preferences.temperatureUnit,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
                     item(key = "grid_row_2") {
-                        FluidReveal(delayMillis = 230, reducedMotion = preferences.reducedMotion) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                UvIndexTile(
-                                    uvIndex = if (snapshot.current.isDay) snapshot.current.uvIndex
-                                    else (today?.uvIndexMax ?: 0.0),
-                                    isShowingPeak = !snapshot.current.isDay,
-                                    reducedMotion = preferences.reducedMotion,
-                                    palette = palette,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SunCycleTile(
-                                    today = today,
-                                    isDay = snapshot.current.isDay,
-                                    reducedMotion = preferences.reducedMotion,
-                                    palette = palette,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            UvIndexTile(
+                                uvIndex = if (snapshot.current.isDay) snapshot.current.uvIndex
+                                else (today?.uvIndexMax ?: 0.0),
+                                isShowingPeak = !snapshot.current.isDay,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SunCycleTile(
+                                today = today,
+                                isDay = snapshot.current.isDay,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
                     item(key = "air_quality") {
-                        FluidReveal(delayMillis = 270, reducedMotion = preferences.reducedMotion) {
-                            AirQualityCard(
-                                snapshot = snapshot,
-                                reducedMotion = preferences.reducedMotion,
-                                palette = palette
-                            )
-                        }
+                        AirQualityCard(
+                            snapshot = snapshot,
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette
+                        )
                     }
 
                     item(key = "grid_row_3") {
@@ -433,7 +432,10 @@ fun TodayScreen(
                             CompactMetricTile(
                                 icon = Icons.Rounded.Compress,
                                 label = "PRESSÃO",
-                                value = "${snapshot.current.pressureHpa.roundToInt()} hPa",
+                                value = HumanSummaryGenerator.formatPressure(
+                                    snapshot.current.pressureHpa,
+                                    preferences.pressureUnit
+                                ),
                                 hint = when {
                                     snapshot.current.pressureHpa < 1007 -> "Baixa · favorece nuvens"
                                     snapshot.current.pressureHpa > 1020 -> "Alta · tempo mais firme"
@@ -446,7 +448,10 @@ fun TodayScreen(
                             CompactMetricTile(
                                 icon = Icons.Rounded.Visibility,
                                 label = "VISIBILIDADE",
-                                value = "${snapshot.current.visibilityKm.roundToInt()} km",
+                                value = HumanSummaryGenerator.formatVisibility(
+                                    snapshot.current.visibilityKm,
+                                    preferences.visibilityUnit
+                                ),
                                 hint = when {
                                     snapshot.current.visibilityKm < 3.0 -> "Reduzida"
                                     snapshot.current.visibilityKm < 8.0 -> "Moderada"
@@ -459,27 +464,35 @@ fun TodayScreen(
                         }
                     }
 
+                    item(key = "moon_phase") {
+                        MoonPhaseCard(
+                            phaseFraction = moonPhase.phaseFraction,
+                            phaseName = moonPhase.phaseName,
+                            illuminationPercent = moonPhase.illuminationPercent,
+                            summary = moonPhase.summary,
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette
+                        )
+                    }
+
+                    item(key = "lifestyle_tips") {
+                        LifestyleTipsSection(
+                            tips = lifestyleTips,
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette
+                        )
+                    }
+
                     item(key = "footer") {
-                        Row(
+                        Text(
+                            text = "Dados por Open-Meteo · Atualizado $updatedAgo · Sem anúncios",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = palette.textMuted,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Open-Meteo · HTTPS · Atualizado $updatedAgo · Sem anúncios",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted
-                            )
-                        }
+                                .padding(top = 6.dp, bottom = 4.dp)
+                        )
                     }
                 }
             }
@@ -598,7 +611,7 @@ private fun HeroTemperatureBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 6.dp, start = 4.dp, end = 4.dp)
+            .padding(top = 6.dp, bottom = 4.dp, start = 4.dp, end = 4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -662,7 +675,7 @@ private fun HeroTemperatureBlock(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(top = 2.dp)
         ) {
             Text(
@@ -678,14 +691,13 @@ private fun HeroTemperatureBlock(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         LiquidGlassCard(
             palette = palette,
             shape = RoundedCornerShape(18.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
             emphasis = 1.2f,
-            glidingSheen = true,
             reducedMotion = reducedMotion,
             modifier = Modifier
                 .fillMaxWidth()
@@ -725,14 +737,13 @@ private fun ActiveAlertInlineBanner(
     val badge = if (hasOfficial) {
         "OFICIAL · ${officialAlerts.first().originAgency.substringBefore("·").trim()}"
     } else {
-        "PREVENTIVO LOCAL"
+        "AVISO PREVENTIVO"
     }
 
     LiquidGlassCard(
         palette = palette,
         shape = RoundedCornerShape(18.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        glidingSheen = true,
         reducedMotion = reducedMotion,
         onClick = onClick,
         modifier = Modifier
@@ -797,12 +808,11 @@ private fun RainWindowCard(
             return@LaunchedEffect
         }
         waveReveal.snapTo(0f)
-        waveReveal.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+        waveReveal.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
     }
 
     LiquidGlassCard(
         palette = palette,
-        glidingSheen = rainWindow.hasRainSoon,
         reducedMotion = reducedMotion,
         onClick = onClick,
         modifier = Modifier
@@ -836,7 +846,9 @@ private fun RainWindowCard(
                         "${HumanSummaryGenerator.formatPrecipitation(rainWindow.totalVolumeMm)} · máx ${rainWindow.peakProbability}%"
                     } else "Seco",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (rainWindow.hasRainSoon) palette.accent else palette.textSecondary
+                    color = if (rainWindow.hasRainSoon) palette.accent else palette.textSecondary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
@@ -851,13 +863,13 @@ private fun RainWindowCard(
 
             val barColor = palette.accent
             val trackColor = Color.White.copy(alpha = 0.14f)
-            val progress = waveReveal.value
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(48.dp)
             ) {
                 if (hourly.isEmpty()) return@Canvas
+                val progress = waveReveal.value
                 val slotWidth = size.width / hourly.size
                 val barWidth = (slotWidth * 0.50f).coerceAtLeast(4.dp.toPx())
                 hourly.forEachIndexed { index, point ->
@@ -999,7 +1011,6 @@ private fun WindTile(
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier
 ) {
-    val gustiness = (windGustsKmh - windSpeedKmh).toFloat().coerceAtLeast(0f)
     LiquidGlassCard(
         palette = palette,
         reducedMotion = reducedMotion,
@@ -1020,19 +1031,20 @@ private fun WindTile(
                     Text(
                         text = HumanSummaryGenerator.formatWind(windSpeedKmh, windUnit),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 1
                     )
                     Text(
                         text = HumanSummaryGenerator.windDirectionLabel(windDirectionDeg),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary
+                        color = palette.textSecondary,
+                        maxLines = 1
                     )
                 }
                 WindCompassDial(
                     degrees = windDirectionDeg,
                     accentColor = palette.accent,
                     trackColor = palette.textSecondary,
-                    gustiness = gustiness,
                     size = 44.dp
                 )
             }
@@ -1040,7 +1052,9 @@ private fun WindTile(
             Text(
                 text = "Rajadas ${HumanSummaryGenerator.formatWind(windGustsKmh, windUnit)}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = palette.textMuted
+                color = palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1071,7 +1085,9 @@ private fun HumidityTile(
             Text(
                 text = "Ponto de orvalho ${HumanSummaryGenerator.formatTemperature(dewPointC, tempUnit)}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
@@ -1101,7 +1117,7 @@ private fun UvIndexTile(
     }
     val fillFrac by animateFloatAsState(
         targetValue = (uvIndex / 12.0).toFloat().coerceIn(0.06f, 1f),
-        animationSpec = tween(750, easing = FastOutSlowInEasing),
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
         label = "uvFill"
     )
     LiquidGlassCard(
@@ -1129,6 +1145,7 @@ private fun UvIndexTile(
                     text = level,
                     style = MaterialTheme.typography.labelLarge,
                     color = accentColor,
+                    maxLines = 1,
                     modifier = Modifier.padding(bottom = 3.dp)
                 )
             }
@@ -1173,6 +1190,7 @@ private fun SunCycleTile(
     val sunProgress = remember(today, isDay) {
         if (!isDay) 0.0f else computeApproximateSunProgress(sunrise, sunset)
     }
+    val statusLabel = if (isDay) "Durante o dia" else "Após o pôr do sol"
 
     LiquidGlassCard(
         palette = palette,
@@ -1181,27 +1199,41 @@ private fun SunCycleTile(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             TileHeader(icon = Icons.Rounded.WbSunny, label = "SOL", palette = palette)
-            Spacer(modifier = Modifier.height(10.dp))
-            SunTrajectoryArc(
-                progress = sunProgress,
-                accentColor = if (isDay) Color(0xFFF0C67F) else palette.accent,
-                trackColor = palette.textSecondary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(62.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                maxLines = 1
             )
             Spacer(modifier = Modifier.weight(1f))
+            SunHorizonProgressBar(
+                progress = sunProgress,
+                accentColor = if (isDay) Color(0xFFF0C67F) else palette.accent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
                     Text(text = "Nasce", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                    Text(text = sunrise, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text(
+                        text = sunrise,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textPrimary
+                    )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(text = "Se põe", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                    Text(text = sunset, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text(
+                        text = sunset,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textPrimary
+                    )
                 }
             }
         }
@@ -1227,58 +1259,237 @@ private fun AirQualityCard(
     LiquidGlassCard(
         palette = palette,
         reducedMotion = reducedMotion,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("air_quality_card")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TileHeader(icon = Icons.Rounded.Eco, label = "QUALIDADE DO AR", palette = palette)
-                if (aqiValue != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (aqiValue != null) {
+                AqiRingGauge(
+                    aqiValue = aqiValue,
+                    maxAqi = if (aq.europeanAqi != null) 100 else 150,
+                    color = badgeColor,
+                    textColor = palette.textPrimary,
+                    size = 68.dp
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TileHeader(icon = Icons.Rounded.Eco, label = "QUALIDADE DO AR", palette = palette)
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(badgeColor.copy(alpha = 0.2f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "IQA $aqiValue · $label",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = badgeColor
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = badgeColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                } else {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
                 }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = advice, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-            if (aq?.pm25 != null || aq?.pm10 != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    aq.pm25?.let { pm25 ->
-                        Text(
-                            text = "Partículas finas (PM2.5): ${pm25.roundToInt()} µg/m³",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                    }
-                    aq.pm10?.let { pm10 ->
-                        Text(
-                            text = "PM10: ${pm10.roundToInt()} µg/m³",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = advice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary
+                )
+                if (aq?.pm25 != null || aq?.pm10 != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        aq.pm25?.let { pm25 ->
+                            MetricPill(text = "PM2.5: ${pm25.roundToInt()} µg/m³", palette = palette)
+                        }
+                        aq.pm10?.let { pm10 ->
+                            MetricPill(text = "PM10: ${pm10.roundToInt()} µg/m³", palette = palette)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MetricPill(text: String, palette: AtmosphericPalette) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = palette.textSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun MoonPhaseCard(
+    phaseFraction: Float,
+    phaseName: String,
+    illuminationPercent: Int,
+    summary: String,
+    reducedMotion: Boolean,
+    palette: AtmosphericPalette
+) {
+    val (riseHint, setHint) = remember(phaseFraction) {
+        AstronomicalAndLifestyle.formatMoonScheduleHint(phaseFraction)
+    }
+    LiquidGlassCard(
+        palette = palette,
+        reducedMotion = reducedMotion,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("moon_phase_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            MoonPhaseGlyph(
+                phaseFraction = phaseFraction,
+                size = 64.dp
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                TileHeader(icon = Icons.Rounded.NightsStay, label = "FASE DA LUA", palette = palette)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = phaseName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "$illuminationPercent% visível",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accent,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Nascer aprox. $riseHint  ·  Pôr aprox. $setHint",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LifestyleTipsSection(
+    tips: List<LifestyleTip>,
+    reducedMotion: Boolean,
+    palette: AtmosphericPalette
+) {
+    LiquidGlassCard(
+        palette = palette,
+        reducedMotion = reducedMotion,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("lifestyle_tips_card")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "DICAS DE ESTILO DE VIDA",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textMuted
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            tips.chunked(2).forEachIndexed { rowIdx, pair ->
+                if (rowIdx > 0) Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { tip ->
+                        LifestyleTipCell(
+                            tip = tip,
+                            palette = palette,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LifestyleTipCell(
+    tip: LifestyleTip,
+    palette: AtmosphericPalette,
+    modifier: Modifier = Modifier
+) {
+    val iconVec = when (tip.icon) {
+        LifestyleIcon.CAR_WASH -> Icons.Rounded.LocalCarWash
+        LifestyleIcon.WORKOUT -> Icons.Rounded.FitnessCenter
+        LifestyleIcon.TRAFFIC -> Icons.Rounded.DirectionsCar
+        LifestyleIcon.TRAVEL -> Icons.Rounded.DirectionsCar
+        LifestyleIcon.SUN_CARE -> Icons.Rounded.WbSunny
+        LifestyleIcon.MOSQUITOES -> Icons.Rounded.PestControl
+        LifestyleIcon.CLOTHING -> Icons.Rounded.Checkroom
+    }
+    val tint = if (tip.isPositive) palette.accent else AtmosAlertAmber
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Icon(
+            imageVector = iconVec,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = tip.title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = tip.subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1300,9 +1511,20 @@ private fun CompactMetricTile(
         Column(modifier = Modifier.fillMaxWidth()) {
             TileHeader(icon = icon, label = label, palette = palette)
             Spacer(modifier = Modifier.height(8.dp))
-            Text(text = value, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = palette.textPrimary,
+                maxLines = 1
+            )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(text = hint, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1323,7 +1545,13 @@ private fun TileHeader(
             tint = palette.textMuted,
             modifier = Modifier.size(15.dp)
         )
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = palette.textMuted)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textMuted,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

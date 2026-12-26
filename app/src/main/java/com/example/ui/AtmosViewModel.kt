@@ -220,12 +220,20 @@ class AtmosViewModel(
         viewModelScope.launch {
             _isLocating.value = true
             try {
-                val location = locationProvider.getCurrentLocationOrNull()
-                if (location != null) {
-                    selectLocation(location, saveAsPrimary = true)
-                    _statusBanner.value = "Localização atual atualizada."
-                } else {
-                    _statusBanner.value = "Não foi possível obter sua localização. Busque sua cidade manualmente."
+                when (val outcome = locationProvider.getCurrentLocationOutcome()) {
+                    is com.example.data.repository.LocationFetchOutcome.Success -> {
+                        selectLocation(outcome.location, saveAsPrimary = true)
+                        _statusBanner.value = "Localização atualizada: ${outcome.location.name}."
+                    }
+                    is com.example.data.repository.LocationFetchOutcome.GpsDisabled -> {
+                        _statusBanner.value = "Ative a localização (GPS) nas configurações do celular para usar este recurso."
+                    }
+                    is com.example.data.repository.LocationFetchOutcome.PermissionMissing -> {
+                        _statusBanner.value = "Permita o acesso à localização para detectar seu bairro automaticamente."
+                    }
+                    is com.example.data.repository.LocationFetchOutcome.Unavailable -> {
+                        _statusBanner.value = "Sinal de localização indisponível agora. Tente ao ar livre ou busque sua cidade."
+                    }
                 }
             } finally {
                 _isLocating.value = false
@@ -249,35 +257,57 @@ class AtmosViewModel(
         viewModelScope.launch { preferencesStore.setWindUnit(unit) }
     }
 
+    fun setPressureUnit(unit: com.example.domain.model.PressureUnit) {
+        viewModelScope.launch { preferencesStore.setPressureUnit(unit) }
+    }
+
+    fun setVisibilityUnit(unit: com.example.domain.model.VisibilityUnit) {
+        viewModelScope.launch { preferencesStore.setVisibilityUnit(unit) }
+    }
+
     fun setReducedMotion(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setReducedMotion(enabled) }
     }
 
     fun updateAlertThresholds(thresholds: AlertThresholds) {
-        viewModelScope.launch { preferencesStore.updateAlertThresholds(thresholds) }
+        viewModelScope.launch {
+            preferencesStore.updateAlertThresholds(thresholds)
+            val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
+            if (snap != null) {
+                notifier.updateOngoingLiveNotification(
+                    snapshot = snap,
+                    tempUnit = preferences.value.temperatureUnit,
+                    enabled = thresholds.ongoingLiveEnabled
+                )
+            }
+        }
     }
 
     fun sendTestNotification() {
-        val cityName = _activeLocation.value?.name ?: "sua cidade"
-        val sent = notifier.sendTestNotification(cityName)
+        val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
+        val cityName = _activeLocation.value?.name ?: "Sua cidade"
+        val sent = notifier.sendTestNotification(
+            locationName = cityName,
+            snapshot = snap,
+            tempUnit = preferences.value.temperatureUnit
+        )
         _statusBanner.value = if (sent) {
-            "Notificação de teste enviada."
+            "Notificação enviada com o clima de $cityName."
         } else {
-            "Autorize as notificações do sistema para receber avisos preventivos."
+            "Autorize as notificações do aparelho para receber avisos do clima."
         }
     }
 
     fun clearLocalCache() {
         viewModelScope.launch {
             repository.clearLocalCache()
-            _statusBanner.value = "Cache local removido com sucesso."
+            _statusBanner.value = "Dados salvos removidos."
             _activeLocation.value?.let { loadWeatherFor(it, showLoadingIfEmpty = false) }
         }
     }
 
     private fun loadWeatherFor(location: WeatherLocation, showLoadingIfEmpty: Boolean) {
         viewModelScope.launch {
-            // Hydrate immediately from Room cache so app stays instant even offline
             val cached = repository.getCachedSnapshot(location)
             if (cached != null) {
                 _forecastState.value = ForecastUiState.Success(
@@ -292,7 +322,6 @@ class AtmosViewModel(
                 _forecastState.value = current.copy(isRefreshing = true)
             }
 
-            // Launch official alerts fetch in parallel
             launch {
                 _officialAlertsState.value = _officialAlertsState.value.copy(isLoading = true)
                 val officialResult = repository.fetchOfficialAlerts(location)
@@ -311,6 +340,11 @@ class AtmosViewModel(
                         snapshot = result.snapshot,
                         isRefreshing = false,
                         offlineNotice = result.offlineNotice
+                    )
+                    notifier.updateOngoingLiveNotification(
+                        snapshot = result.snapshot,
+                        tempUnit = preferences.value.temperatureUnit,
+                        enabled = preferences.value.alertThresholds.ongoingLiveEnabled
                     )
                     maybeDispatchPreventiveNotification(result.snapshot)
                 }

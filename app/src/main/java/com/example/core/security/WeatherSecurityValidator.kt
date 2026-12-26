@@ -113,14 +113,14 @@ object WeatherSecurityValidator {
     fun toUserSafeErrorMessage(error: Throwable): String {
         return when (error) {
             is java.net.UnknownHostException -> "Sem conexão com a internet no momento."
-            is java.net.SocketTimeoutException -> "A fonte meteorológica demorou para responder."
-            is javax.net.ssl.SSLException -> "Não foi possível estabelecer uma conexão segura."
+            is java.net.SocketTimeoutException -> "O serviço de clima demorou para responder."
+            is javax.net.ssl.SSLException -> "Não foi possível conectar ao serviço agora."
             is retrofit2.HttpException -> when (error.code()) {
-                429 -> "Muitas consultas seguidas. Tente novamente em instantes."
-                in 500..599 -> "O serviço meteorológico está temporariamente instável."
+                429 -> "Muitas buscas seguidas. Tente novamente em instantes."
+                in 500..599 -> "O serviço de clima está temporariamente instável."
                 else -> "Não foi possível atualizar os dados agora."
             }
-            is IllegalArgumentException -> "Os dados recebidos não passaram na validação de segurança."
+            is IllegalArgumentException -> "Os dados recebidos parecem incompletos. Tente novamente."
             else -> "Não foi possível atualizar a previsão agora."
         }
     }

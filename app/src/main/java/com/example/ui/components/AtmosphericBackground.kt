@@ -4,22 +4,21 @@ import android.content.Context
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -84,20 +83,10 @@ private data class SnowFlake(
     val alpha: Float
 )
 
-private data class WindCurrentLine(
-    val yFrac: Float,
-    val xSeed: Float,
-    val lengthFrac: Float,
-    val speed: Float,
-    val waveAmp: Float,
-    val alpha: Float
-)
-
 /**
- * Cinematic 60fps atmospheric background rendered in Compose Canvas.
- * Features breathing fluid sky bands, real wind-coupled laminar streamlines,
- * drifting high-altitude mist, multi-depth rain sheets with horizon splashes,
- * subtle volumetric sun shafts, and restrained sheet lightning.
+ * Ultra-smooth 60/120fps atmospheric Canvas.
+ * Animation state is read strictly INSIDE the Canvas draw scope — zero Compose
+ * recompositions occur per frame during idle or scrolling.
  */
 @Composable
 fun AtmosphericBackground(
@@ -113,143 +102,126 @@ fun AtmosphericBackground(
         !userReducedMotion && !isMotionConstrained(context)
     }
 
-    val topColor by animateColorAsState(palette.skyTop, tween(1100), label = "skyTop")
-    val midColor by animateColorAsState(palette.skyMiddle, tween(1100), label = "skyMid")
-    val botColor by animateColorAsState(palette.skyBottom, tween(1100), label = "skyBot")
+    val topColorState = animateColorAsState(palette.skyTop, tween(900), label = "skyTop")
+    val midColorState = animateColorAsState(palette.skyMiddle, tween(900), label = "skyMid")
+    val botColorState = animateColorAsState(palette.skyBottom, tween(900), label = "skyBot")
+
+    // Single lightweight infinite clock State read ONLY inside draw scope
+    val clockState = if (animate) {
+        val inf = rememberInfiniteTransition(label = "atmosClock")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 60f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 60_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "atmosTime"
+        )
+    } else {
+        null
+    }
 
     val rainDrops = remember {
         val r = Random(42)
-        List(110) { idx ->
-            val depth = if (idx < 40) 0.55f else if (idx < 80) 0.88f else 1.24f
+        List(56) { idx ->
+            val depth = if (idx < 24) 0.6f else if (idx < 44) 0.9f else 1.2f
             RainDrop(
                 xSeed = r.nextFloat(),
                 ySeed = r.nextFloat(),
-                speed = (0.72f + r.nextFloat() * 0.58f) * depth,
-                length = (24f + r.nextFloat() * 40f) * depth,
-                alpha = (0.14f + r.nextFloat() * 0.25f) * depth.coerceAtMost(1.05f),
-                strokeWidth = 1.05f * depth
+                speed = (0.75f + r.nextFloat() * 0.45f) * depth * 12f,
+                length = (24f + r.nextFloat() * 34f) * depth,
+                alpha = (0.14f + r.nextFloat() * 0.22f) * depth.coerceAtMost(1f),
+                strokeWidth = 1.1f * depth
             )
         }
     }
 
     val clouds = remember {
         val r = Random(77)
-        List(9) {
+        List(5) {
             CloudBlob(
                 xSeed = r.nextFloat(),
-                yFrac = 0.06f + r.nextFloat() * 0.60f,
-                radiusXFrac = 0.30f + r.nextFloat() * 0.28f,
-                radiusYFrac = 0.09f + r.nextFloat() * 0.11f,
-                speed = 0.014f + r.nextFloat() * 0.020f,
-                alpha = 0.055f + r.nextFloat() * 0.07f
-            )
-        }
-    }
-
-    val windStreams = remember {
-        val r = Random(205)
-        List(10) { idx ->
-            WindCurrentLine(
-                yFrac = 0.12f + (idx / 10f) * 0.72f + r.nextFloat() * 0.04f,
-                xSeed = r.nextFloat(),
-                lengthFrac = 0.22f + r.nextFloat() * 0.24f,
-                speed = 0.06f + r.nextFloat() * 0.07f,
-                waveAmp = 8f + r.nextFloat() * 14f,
-                alpha = 0.045f + r.nextFloat() * 0.055f
+                yFrac = 0.08f + r.nextFloat() * 0.48f,
+                radiusXFrac = 0.34f + r.nextFloat() * 0.24f,
+                radiusYFrac = 0.09f + r.nextFloat() * 0.09f,
+                speed = 0.015f + r.nextFloat() * 0.018f,
+                alpha = 0.06f + r.nextFloat() * 0.06f
             )
         }
     }
 
     val stars = remember {
         val r = Random(123)
-        List(64) {
+        List(44) {
             StarDot(
                 xFrac = r.nextFloat(),
-                yFrac = r.nextFloat() * 0.58f,
-                radius = 0.9f + r.nextFloat() * 2.0f,
+                yFrac = r.nextFloat() * 0.54f,
+                radius = 1.0f + r.nextFloat() * 1.8f,
                 phase = r.nextFloat() * (2f * PI.toFloat()),
-                baseAlpha = 0.18f + r.nextFloat() * 0.54f
+                baseAlpha = 0.22f + r.nextFloat() * 0.48f
             )
         }
     }
 
     val flakes = remember {
         val r = Random(99)
-        List(70) {
+        List(42) {
             SnowFlake(
                 xSeed = r.nextFloat(),
                 ySeed = r.nextFloat(),
-                speed = 0.09f + r.nextFloat() * 0.10f,
-                driftAmp = 0.018f + r.nextFloat() * 0.030f,
-                radius = 1.6f + r.nextFloat() * 2.9f,
-                alpha = 0.28f + r.nextFloat() * 0.44f
+                speed = 0.65f + r.nextFloat() * 0.55f,
+                driftAmp = 0.016f + r.nextFloat() * 0.025f,
+                radius = 1.8f + r.nextFloat() * 2.6f,
+                alpha = 0.30f + r.nextFloat() * 0.40f
             )
         }
     }
 
-    var elapsedNanos by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            elapsedNanos = now - start
-        }
+    val windFactor = (0.85 + (windSpeedKmh / 35.0)).toFloat().coerceIn(0.8f, 2.4f)
+    val scrimBrush = remember {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.62f to Color(0x12070E19),
+                1.0f to Color(0x46070E19)
+            )
+        )
     }
 
-    val timeSec = elapsedNanos / 1_000_000_000f
-    val windFactor = (0.85 + (windSpeedKmh / 28.0)).toFloat().coerceIn(0.75f, 3.2f)
-
     Canvas(modifier = modifier.fillMaxSize()) {
-        // Base smooth vertical atmospheric gradient
+        val t = clockState?.value ?: 0f
+
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to topColor,
-                    0.50f to midColor,
-                    1.0f to botColor
+                    0.0f to topColorState.value,
+                    0.50f to midColorState.value,
+                    1.0f to botColorState.value
                 )
             )
         )
 
-        // Two slow-migrating volumetric atmospheric light fields for liquid depth
-        val driftX1 = 0.78f + 0.18f * sin(timeSec * 0.22f)
-        val driftY1 = 0.16f + 0.08f * cos(timeSec * 0.18f)
+        // Single smooth drifting volumetric light sphere
+        val driftX = 0.80f + 0.12f * sin(t * 0.21f)
+        val driftY = 0.14f + 0.05f * cos(t * 0.17f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.accent.copy(alpha = if (isDay) 0.18f else 0.11f),
+                    palette.accent.copy(alpha = if (isDay) 0.16f else 0.10f),
                     Color.Transparent
                 ),
-                center = Offset(size.width * driftX1, size.height * driftY1),
-                radius = size.width * 0.96f
+                center = Offset(size.width * driftX, size.height * driftY),
+                radius = size.width * 0.88f
             ),
-            radius = size.width * 0.96f,
-            center = Offset(size.width * driftX1, size.height * driftY1)
+            radius = size.width * 0.88f,
+            center = Offset(size.width * driftX, size.height * driftY)
         )
 
-        val driftX2 = 0.22f + 0.20f * cos(timeSec * 0.16f + 1.4f)
-        val driftY2 = 0.72f + 0.10f * sin(timeSec * 0.20f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    midColor.copy(alpha = 0.28f),
-                    palette.accent.copy(alpha = 0.06f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * driftX2, size.height * driftY2),
-                radius = size.width * 0.90f
-            ),
-            radius = size.width * 0.90f,
-            center = Offset(size.width * driftX2, size.height * driftY2)
-        )
-
-        // Clear/partly cloudy night starfield with gentle twinkle
+        // Twinkling night stars
         if (!isDay && category in setOf(WeatherCategory.CLEAR, WeatherCategory.PARTLY_CLOUDY)) {
-            stars.forEach { star ->
-                val twinkle = if (animate) {
-                    0.55f + 0.45f * sin(timeSec * 1.25f + star.phase)
-                } else 0.85f
+            for (star in stars) {
+                val twinkle = if (animate) 0.62f + 0.38f * sin(t * 1.4f + star.phase) else 0.85f
                 drawCircle(
                     color = Color.White.copy(alpha = (star.baseAlpha * twinkle).coerceIn(0f, 0.88f)),
                     radius = star.radius,
@@ -258,12 +230,12 @@ fun AtmosphericBackground(
             }
         }
 
-        // Subtle volumetric sunlight for clear/partly cloudy day
+        // Clean volumetric sunlight
         if (isDay && category in setOf(WeatherCategory.CLEAR, WeatherCategory.PARTLY_CLOUDY)) {
-            drawVolumetricSun(timeSec, animate, category == WeatherCategory.CLEAR)
+            drawVolumetricSun(t, animate, category == WeatherCategory.CLEAR)
         }
 
-        // Continuous drifting atmospheric mist/cirrus in EVERY weather state (subtle when clear)
+        // Smooth lightweight drifting cloud/mist layers
         val cloudTint = when {
             category == WeatherCategory.THUNDERSTORM -> Color(0xFF070C14)
             category == WeatherCategory.FOG -> Color(0xFFDCE6EE)
@@ -271,68 +243,27 @@ fun AtmosphericBackground(
             else -> Color(0xFF9EB5CC)
         }
         val cloudMult = when (category) {
-            WeatherCategory.CLEAR -> 0.42f
-            WeatherCategory.PARTLY_CLOUDY -> 0.9f
-            WeatherCategory.FOG -> 1.85f
-            WeatherCategory.CLOUDY -> 1.45f
-            WeatherCategory.THUNDERSTORM -> 1.65f
-            else -> 1.15f
+            WeatherCategory.CLEAR -> 0.35f
+            WeatherCategory.PARTLY_CLOUDY -> 0.85f
+            WeatherCategory.FOG -> 1.7f
+            WeatherCategory.CLOUDY -> 1.35f
+            WeatherCategory.THUNDERSTORM -> 1.5f
+            else -> 1.05f
         }
-        clouds.forEach { cloud ->
-            val progress = ((cloud.xSeed + timeSec * cloud.speed * windFactor) % 1.75f) - 0.37f
+        for (cloud in clouds) {
+            val progress = ((cloud.xSeed + t * cloud.speed * windFactor * 0.35f) % 1.65f) - 0.32f
             val cx = progress * size.width
-            val cy = cloud.yFrac * size.height + sin(timeSec * 0.35f + cloud.xSeed * 6f) * 14f
+            val cy = cloud.yFrac * size.height
             val rx = cloud.radiusXFrac * size.width
             val ry = cloud.radiusYFrac * size.height
             drawOval(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        cloudTint.copy(alpha = (cloud.alpha * cloudMult).coerceAtMost(0.24f)),
-                        Color.Transparent
-                    ),
-                    center = Offset(cx, cy),
-                    radius = rx
-                ),
+                color = cloudTint.copy(alpha = (cloud.alpha * cloudMult).coerceAtMost(0.14f)),
                 topLeft = Offset(cx - rx, cy - ry),
                 size = Size(rx * 2f, ry * 2f)
             )
         }
 
-        // Sleek laminar wind streamlines moving horizontally across the sky
-        if (animate) {
-            windStreams.forEach { stream ->
-                val p = ((stream.xSeed + timeSec * stream.speed * windFactor) % 1.5f) - 0.25f
-                val startX = p * size.width
-                val segW = stream.lengthFrac * size.width
-                val baseY = stream.yFrac * size.height
-                val path = Path().apply {
-                    moveTo(startX, baseY)
-                    cubicTo(
-                        startX + segW * 0.35f,
-                        baseY - stream.waveAmp * sin(timeSec * 0.9f + stream.xSeed * 8f),
-                        startX + segW * 0.70f,
-                        baseY + stream.waveAmp * cos(timeSec * 0.7f + stream.yFrac * 10f),
-                        startX + segW,
-                        baseY
-                    )
-                }
-                drawPath(
-                    path = path,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            palette.accent.copy(alpha = stream.alpha * (if (windSpeedKmh > 25) 1.5f else 1f)),
-                            Color.Transparent
-                        ),
-                        startX = startX,
-                        endX = startX + segW
-                    ),
-                    style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-        }
-
-        // Multi-depth rain streaks & horizon splashes angled by real wind speed
+        // Performant flat-color rain streaks angled by real wind speed
         if (category in setOf(
                 WeatherCategory.DRIZZLE,
                 WeatherCategory.RAIN,
@@ -341,71 +272,46 @@ fun AtmosphericBackground(
             )
         ) {
             val count = when (category) {
-                WeatherCategory.DRIZZLE -> 42
-                WeatherCategory.RAIN -> 76
+                WeatherCategory.DRIZZLE -> 26
+                WeatherCategory.RAIN -> 42
                 else -> rainDrops.size
             }
-            val gustMod = if (animate) 1f + 0.14f * sin(timeSec * 0.85f) else 1f
-            val slantRatio = ((windSpeedKmh / 120.0).toFloat() * gustMod).coerceIn(0.08f, 0.38f)
-            rainDrops.take(count).forEachIndexed { idx, drop ->
-                val travel = (drop.ySeed + timeSec * drop.speed) % 1.08f
+            val slantRatio = ((windSpeedKmh / 130.0).toFloat()).coerceIn(0.08f, 0.32f)
+            val rainColor = Color(0xFFD9EDFF)
+            for (idx in 0 until count) {
+                val drop = rainDrops[idx]
+                val travel = (drop.ySeed + (t * drop.speed * 0.08f)) % 1.08f
                 val y = (travel - 0.04f) * size.height
-                val x = ((drop.xSeed + travel * slantRatio) % 1.18f - 0.06f) * size.width
-                val dx = drop.length * slantRatio * 0.92f
-                val dy = drop.length
+                val x = ((drop.xSeed + travel * slantRatio) % 1.15f - 0.05f) * size.width
+                val dx = drop.length * slantRatio * 0.9f
                 drawLine(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color(0xFFD9EDFF).copy(alpha = drop.alpha)
-                        ),
-                        start = Offset(x, y),
-                        end = Offset(x + dx, y + dy)
-                    ),
+                    color = rainColor.copy(alpha = drop.alpha),
                     start = Offset(x, y),
-                    end = Offset(x + dx, y + dy),
+                    end = Offset(x + dx, y + drop.length),
                     strokeWidth = drop.strokeWidth,
                     cap = StrokeCap.Round
                 )
-                if (animate && idx % 5 == 0 && travel > 0.90f) {
-                    val rippleProgress = ((travel - 0.90f) / 0.18f).coerceIn(0f, 1f)
-                    val splashRadius = 5f + rippleProgress * 22f
-                    drawOval(
-                        color = Color(0xFFDDF0FF).copy(alpha = (1f - rippleProgress) * 0.28f),
-                        topLeft = Offset(x - splashRadius, size.height * 0.91f - splashRadius * 0.22f),
-                        size = Size(splashRadius * 2f, splashRadius * 0.44f),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
             }
         }
 
-        // Restrained realistic sheet-lightning flash
+        // Subtle periodic sheet-lightning flash
         if (animate && category == WeatherCategory.THUNDERSTORM) {
-            val cycle = timeSec % 9.2f
+            val cycle = t % 10f
             val flashAlpha = when {
-                cycle in 0.0f..0.08f -> 0.18f * (1f - cycle / 0.08f)
-                cycle in 0.16f..0.28f -> 0.12f * (1f - (cycle - 0.16f) / 0.12f)
+                cycle in 0.0f..0.09f -> 0.16f * (1f - cycle / 0.09f)
+                cycle in 0.17f..0.28f -> 0.10f * (1f - (cycle - 0.17f) / 0.11f)
                 else -> 0f
             }
             if (flashAlpha > 0f) {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFE7F2FF).copy(alpha = flashAlpha),
-                            Color(0xFFBBD8FF).copy(alpha = flashAlpha * 0.35f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                drawRect(color = Color(0xFFDCEBFF).copy(alpha = flashAlpha))
             }
         }
 
         // Gentle wind-drifting snow
         if (category == WeatherCategory.SNOW) {
-            flakes.forEach { flake ->
-                val y = ((flake.ySeed + timeSec * flake.speed) % 1.04f) * size.height
-                val drift = sin(timeSec * 0.95f + flake.xSeed * 12f) * flake.driftAmp * size.width
+            for (flake in flakes) {
+                val y = ((flake.ySeed + t * flake.speed * 0.1f) % 1.04f) * size.height
+                val drift = sin(t * 1.1f + flake.xSeed * 10f) * flake.driftAmp * size.width
                 val x = (flake.xSeed * size.width + drift + size.width) % size.width
                 drawCircle(
                     color = Color.White.copy(alpha = flake.alpha),
@@ -415,30 +321,21 @@ fun AtmosphericBackground(
             }
         }
 
-        // Lower contrast scrim ensuring crisp readability of smoked glass panes
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.Transparent,
-                    0.62f to Color(0x14070E19),
-                    1.0f to Color(0x48070E19)
-                )
-            )
-        )
+        drawRect(brush = scrimBrush)
     }
 }
 
-private fun DrawScope.drawVolumetricSun(timeSec: Float, animate: Boolean, isClear: Boolean) {
-    val origin = Offset(size.width * 0.86f, size.height * 0.10f)
-    val baseRadius = size.width * 0.62f
-    val pulse = if (animate) 1f + 0.045f * sin(timeSec * 0.55f) else 1f
-    val coreAlpha = if (isClear) 0.25f else 0.15f
+private fun DrawScope.drawVolumetricSun(t: Float, animate: Boolean, isClear: Boolean) {
+    val origin = Offset(size.width * 0.85f, size.height * 0.10f)
+    val baseRadius = size.width * 0.56f
+    val pulse = if (animate) 1f + 0.03f * sin(t * 0.4f) else 1f
+    val coreAlpha = if (isClear) 0.24f else 0.14f
 
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
                 Color(0xFFFFF3D9).copy(alpha = coreAlpha),
-                Color(0xFFEED3A2).copy(alpha = coreAlpha * 0.38f),
+                Color(0xFFEED3A2).copy(alpha = coreAlpha * 0.35f),
                 Color.Transparent
             ),
             center = origin,
@@ -447,28 +344,4 @@ private fun DrawScope.drawVolumetricSun(timeSec: Float, animate: Boolean, isClea
         radius = baseRadius * pulse,
         center = origin
     )
-
-    val rayCount = 5
-    val baseAngle = if (animate) timeSec * 0.05f else 0.2f
-    for (i in 0 until rayCount) {
-        val angle = baseAngle + (i * (PI.toFloat() / 3.8f)) + 1.8f
-        val end = Offset(
-            x = origin.x + cos(angle) * size.height * 0.58f,
-            y = origin.y + sin(angle) * size.height * 0.58f
-        )
-        drawLine(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFFFF4DC).copy(alpha = if (isClear) 0.095f else 0.05f),
-                    Color.Transparent
-                ),
-                start = origin,
-                end = end
-            ),
-            start = origin,
-            end = end,
-            strokeWidth = size.width * 0.15f,
-            cap = StrokeCap.Round
-        )
-    }
 }

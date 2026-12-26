@@ -1,14 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -48,11 +41,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 /**
- * Multi-layered Liquid Glass surface with translucent depth tint, subtle refractive
- * top-left specular border, optional gliding light caustic, and fluid spring press physics.
+ * Lightweight Liquid Glass surface optimized for silky scrolling at 60/120fps:
+ * frosted layered tint, subtle static top specular edge, and spring press feedback.
  */
 @Composable
 fun LiquidGlassCard(
@@ -66,90 +58,63 @@ fun LiquidGlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val context = LocalContext.current
-    val motionAllowed = remember(reducedMotion, context) {
-        !reducedMotion && !isMotionConstrained(context)
-    }
-
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null && motionAllowed) 0.972f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        targetValue = if (isPressed && onClick != null && !reducedMotion) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
         label = "glassPressScale"
     )
 
-    val sheenProgress = if (glidingSheen && motionAllowed) {
-        val infinite = rememberInfiniteTransition(label = "glassSheen")
-        val value by infinite.animateFloat(
-            initialValue = -0.35f,
-            targetValue = 1.35f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 8200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
+    val fillBrush = remember(palette, emphasis) {
+        Brush.verticalGradient(
+            colors = listOf(
+                palette.glassTintTop.copy(alpha = (palette.glassTintTop.alpha * emphasis).coerceAtMost(0.30f)),
+                palette.glassTintBottom.copy(alpha = (palette.glassTintBottom.alpha * emphasis).coerceAtMost(0.22f))
+            )
+        )
+    }
+    val borderBrush = remember(palette) {
+        Brush.linearGradient(
+            colors = listOf(
+                palette.glassEdgeTop,
+                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.05f)
             ),
-            label = "sheenPos"
+            start = Offset.Zero,
+            end = Offset(600f, 600f)
         )
-        value
-    } else -1f
-
-    val fillBrush = Brush.verticalGradient(
-        colors = listOf(
-            palette.glassTintTop.copy(alpha = (palette.glassTintTop.alpha * emphasis).coerceAtMost(0.30f)),
-            palette.glassTintBottom.copy(alpha = (palette.glassTintBottom.alpha * emphasis).coerceAtMost(0.22f))
-        )
-    )
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(
-            palette.glassEdgeTop,
-            Color.White.copy(alpha = 0.14f),
-            Color.White.copy(alpha = 0.05f)
-        ),
-        start = Offset.Zero,
-        end = Offset(600f, 600f)
-    )
+    }
 
     val baseModifier = modifier
         .graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
+            if (onClick != null) {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
         }
         .clip(shape)
-        .background(Color(0x2E091220))
+        .background(Color(0x32081220))
         .background(fillBrush)
-        .drawWithContent {
-            drawContent()
-            // Subtle smoked specular caustic drifting diagonally across the glass plane
-            if (sheenProgress in -0.35f..1.35f) {
-                val bandWidth = size.width * 0.42f
-                val startX = sheenProgress * (size.width + bandWidth) - bandWidth
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.055f),
-                            palette.accent.copy(alpha = 0.04f),
-                            Color.Transparent
+        .then(
+            if (glidingSheen) {
+                Modifier.drawWithContent {
+                    drawContent()
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.28f),
+                                Color.Transparent
+                            )
                         ),
-                        start = Offset(startX, 0f),
-                        end = Offset(startX + bandWidth, size.height * 0.9f)
+                        start = Offset(size.width * 0.10f, 0.8f),
+                        end = Offset(size.width * 0.90f, 0.8f),
+                        strokeWidth = 1.4f
                     )
-                )
-            }
-            // Delicate upper specular refraction hairline
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.24f),
-                        Color.Transparent
-                    )
-                ),
-                start = Offset(size.width * 0.12f, 0.7f),
-                end = Offset(size.width * 0.88f, 0.7f),
-                strokeWidth = 1.2f
-            )
-        }
+                }
+            } else Modifier
+        )
         .border(width = 0.85.dp, brush = borderBrush, shape = shape)
         .let { m ->
             if (onClick != null) {
@@ -166,7 +131,7 @@ fun LiquidGlassCard(
 }
 
 /**
- * Silky staggered entrance wrapper — calm vertical drift + fade, never bouncy or loud.
+ * Lightweight wrapper kept API-compatible without spawning per-item Animatable loops in LazyColumn.
  */
 @Composable
 fun FluidReveal(
@@ -175,36 +140,11 @@ fun FluidReveal(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val motionAllowed = remember(reducedMotion, context) {
-        !reducedMotion && !isMotionConstrained(context)
-    }
-    val progress = remember { Animatable(if (motionAllowed) 0f else 1f) }
-
-    LaunchedEffect(motionAllowed) {
-        if (!motionAllowed) {
-            progress.snapTo(1f)
-            return@LaunchedEffect
-        }
-        if (delayMillis > 0) delay(delayMillis.toLong())
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-        )
-    }
-
-    Box(
-        modifier = modifier.graphicsLayer {
-            alpha = progress.value
-            translationY = (1f - progress.value) * 26.dp.toPx()
-        }
-    ) {
-        content()
-    }
+    Box(modifier = modifier) { content() }
 }
 
 /**
- * Vertical odometer-style animated text for precision temperature & metric updates.
+ * Vertical odometer-style animated text for precision temperature updates.
  */
 @Composable
 fun RollingMetricText(
@@ -228,11 +168,11 @@ fun RollingMetricText(
         targetState = text,
         transitionSpec = {
             (slideInVertically(
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f)
-            ) { it / 2 } + fadeIn(tween(240))) togetherWith
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+            ) { it / 2 } + fadeIn(tween(200))) togetherWith
                 (slideOutVertically(
-                    animationSpec = tween(190, easing = FastOutSlowInEasing)
-                ) { -it / 2 } + fadeOut(tween(160)))
+                    animationSpec = tween(160, easing = FastOutSlowInEasing)
+                ) { -it / 2 } + fadeOut(tween(140)))
         },
         label = "rollingMetric",
         modifier = modifier

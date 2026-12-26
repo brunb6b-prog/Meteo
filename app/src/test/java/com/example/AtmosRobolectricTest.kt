@@ -199,4 +199,34 @@ class AtmosRobolectricTest {
         airQuality = null,
         fetchedAtEpochMs = System.currentTimeMillis()
     )
+
+    @Test
+    fun `moon phase and new unit formatters return valid values`() {
+        val phase = com.example.domain.model.AstronomicalAndLifestyle.computeMoonPhase(947182440000L)
+        assertEquals("Lua nova", phase.phaseName)
+        assertEquals(0, phase.illuminationPercent)
+
+        val hpa = com.example.domain.model.HumanSummaryGenerator.formatPressure(
+            1013.25,
+            com.example.domain.model.PressureUnit.HPA
+        )
+        val mmhg = com.example.domain.model.HumanSummaryGenerator.formatPressure(
+            1013.25,
+            com.example.domain.model.PressureUnit.MMHG
+        )
+        assertEquals("1013 hPa", hpa)
+        assertEquals("760 mmHg", mmhg)
+
+        val km = com.example.domain.model.HumanSummaryGenerator.formatVisibility(
+            10.0,
+            com.example.domain.model.VisibilityUnit.KM
+        )
+        val mi = com.example.domain.model.HumanSummaryGenerator.formatVisibility(
+            10.0,
+            com.example.domain.model.VisibilityUnit.MI
+        )
+        assertEquals("10 km", km)
+        assertEquals("6,2 mi", mi)
+    }
 }
+

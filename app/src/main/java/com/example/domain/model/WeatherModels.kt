@@ -12,6 +12,16 @@ enum class WindUnit(val symbol: String, val label: String) {
     MS("m/s", "m/s")
 }
 
+enum class PressureUnit(val symbol: String, val label: String) {
+    HPA("hPa", "Hectopascal (hPa)"),
+    MMHG("mmHg", "Milímetro de mercúrio (mmHg)")
+}
+
+enum class VisibilityUnit(val symbol: String, val label: String) {
+    KM("km", "Quilômetros (km)"),
+    MI("mi", "Milhas (mi)")
+}
+
 enum class WeatherCategory {
     CLEAR,
     PARTLY_CLOUDY,
@@ -169,6 +179,9 @@ data class PreventiveAlert(
 
 data class AlertThresholds(
     val notificationsEnabled: Boolean = false,
+    val dailySummaryEnabled: Boolean = true,
+    val weeklyForecastEnabled: Boolean = false,
+    val ongoingLiveEnabled: Boolean = false,
     val rainEnabled: Boolean = true,
     val stormEnabled: Boolean = true,
     val heatUvEnabled: Boolean = true,
@@ -180,6 +193,8 @@ data class AlertThresholds(
 data class UserPreferences(
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val windUnit: WindUnit = WindUnit.KMH,
+    val pressureUnit: PressureUnit = PressureUnit.HPA,
+    val visibilityUnit: VisibilityUnit = VisibilityUnit.KM,
     val reducedMotion: Boolean = false,
     val alertThresholds: AlertThresholds = AlertThresholds(),
     val selectedLocationId: String? = null

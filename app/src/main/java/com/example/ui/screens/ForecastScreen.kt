@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -9,12 +10,18 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,8 +71,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.core.security.WeatherSecurityValidator
 import com.example.domain.model.DailyForecastPoint
@@ -76,11 +86,15 @@ import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherCodeMapper
 import com.example.domain.model.WindUnit
 import com.example.ui.components.AtmosphericPalette
-import com.example.ui.components.FluidReveal
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.WeatherGlyph
 import com.example.ui.components.isMotionConstrained
 import kotlin.math.roundToInt
+
+private enum class MultiDayViewMode(val label: String) {
+    LINE("Linha"),
+    LIST("Lista")
+}
 
 @Composable
 fun ForecastScreen(
@@ -91,6 +105,7 @@ fun ForecastScreen(
 ) {
     val context = LocalContext.current
     var expandedIndex by remember { mutableIntStateOf(0) }
+    var viewMode by remember { mutableStateOf(MultiDayViewMode.LINE) }
 
     Column(
         modifier = modifier
@@ -113,7 +128,7 @@ fun ForecastScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Aguardando leitura meteorológica para exibir a tendência de 7 dias.",
+                    text = "Aguardando leitura do tempo para exibir a tendência de 7 dias.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = palette.textSecondary
                 )
@@ -138,61 +153,82 @@ fun ForecastScreen(
 
         LazyColumn(
             contentPadding = PaddingValues(bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "temp_curve") {
-                FluidReveal(delayMillis = 0, reducedMotion = preferences.reducedMotion) {
-                    InteractiveTemperatureCurveCard(
-                        hourly = snapshot.hourly.take(24),
-                        tempUnit = preferences.temperatureUnit,
-                        windUnit = preferences.windUnit,
-                        reducedMotion = preferences.reducedMotion,
-                        palette = palette
-                    )
-                }
+                InteractiveTemperatureCurveCard(
+                    hourly = snapshot.hourly.take(24),
+                    tempUnit = preferences.temperatureUnit,
+                    windUnit = preferences.windUnit,
+                    reducedMotion = preferences.reducedMotion,
+                    palette = palette
+                )
             }
 
             item(key = "precip_trend") {
-                FluidReveal(delayMillis = 80, reducedMotion = preferences.reducedMotion) {
-                    PrecipitationVolumeCard(
-                        hourly = snapshot.hourly.take(24),
-                        reducedMotion = preferences.reducedMotion,
-                        palette = palette,
-                        radarUrl = radarSafeUrl,
-                        onOpenExternalRadar = { safeUrl ->
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
-                            }
+                PrecipitationVolumeCard(
+                    hourly = snapshot.hourly.take(24),
+                    reducedMotion = preferences.reducedMotion,
+                    palette = palette,
+                    radarUrl = radarSafeUrl,
+                    onOpenExternalRadar = { safeUrl ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
                         }
-                    )
-                }
+                    }
+                )
             }
 
             item(key = "daily_header") {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, start = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CalendarMonth,
-                        contentDescription = null,
-                        tint = palette.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "PRÓXIMOS 7 DIAS",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textMuted
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = palette.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "PRÓXIMOS 7 DIAS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textMuted
+                        )
+                    }
+
+                    SegmentedModeToggle(
+                        selectedMode = viewMode,
+                        palette = palette,
+                        onSelectMode = { viewMode = it }
                     )
                 }
             }
 
-            itemsIndexed(snapshot.daily, key = { _, d -> d.isoDate }) { index, day ->
-                FluidReveal(
-                    delayMillis = 110 + (index * 35).coerceAtMost(210),
-                    reducedMotion = preferences.reducedMotion
-                ) {
+            if (viewMode == MultiDayViewMode.LINE) {
+                item(key = "daily_line_chart") {
+                    AnimatedContent(
+                        targetState = snapshot.daily,
+                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                        label = "multiDayChart"
+                    ) { dailyList ->
+                        MultiDayLineChartCard(
+                            daily = dailyList,
+                            tempUnit = preferences.temperatureUnit,
+                            reducedMotion = preferences.reducedMotion,
+                            palette = palette
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(snapshot.daily, key = { _, d -> d.isoDate }) { index, day ->
                     DailyForecastRowCard(
                         day = day,
                         weekMin = weekMin,
@@ -207,6 +243,272 @@ fun ForecastScreen(
                         }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SegmentedModeToggle(
+    selectedMode: MultiDayViewMode,
+    palette: AtmosphericPalette,
+    onSelectMode: (MultiDayViewMode) -> Unit
+) {
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = Modifier
+            .width(136.dp)
+            .height(48.dp)
+            .padding(vertical = 6.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .padding(3.dp)
+            .testTag("forecast_mode_toggle")
+    ) {
+        val slotW = maxWidth / 2
+        val targetX = with(density) { (slotW * selectedMode.ordinal).toPx() }
+        val offsetPx by animateFloatAsState(
+            targetValue = targetX,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            label = "modeIndicator"
+        )
+
+        Box(
+            modifier = Modifier
+                .width(slotW)
+                .height(30.dp)
+                .graphicsLayer { translationX = offsetPx }
+                .clip(CircleShape)
+                .background(palette.accent)
+        )
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            MultiDayViewMode.entries.forEach { mode ->
+                val selected = mode == selectedMode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectMode(mode) }
+                        .testTag("mode_${mode.name.lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (selected) Color(0xFF0A1420) else palette.textSecondary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultiDayLineChartCard(
+    daily: List<DailyForecastPoint>,
+    tempUnit: TemperatureUnit,
+    reducedMotion: Boolean,
+    palette: AtmosphericPalette
+) {
+    if (daily.isEmpty()) return
+    val minT = daily.minOf { it.tempMinC }
+    val maxT = daily.maxOf { it.tempMaxC }
+    val span = (maxT - minT).coerceAtLeast(2.0)
+
+    val highLineColor = Color(0xFFF3B778)
+    val lowLineColor = Color(0xFF83C5F4)
+
+    LiquidGlassCard(
+        palette = palette,
+        reducedMotion = reducedMotion,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("multi_day_line_chart")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Day labels + icons
+            Row(modifier = Modifier.fillMaxWidth()) {
+                daily.forEach { day ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (day.dayLabel.equals("Hoje", ignoreCase = true)) "Hoje" else day.dayLabel.take(3),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = day.shortDate,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        WeatherGlyph(
+                            weatherCode = day.weatherCode,
+                            isDay = true,
+                            tint = palette.textPrimary,
+                            size = 20.dp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Max temperature labels aligned with curve points
+            Row(modifier = Modifier.fillMaxWidth()) {
+                daily.forEach { day ->
+                    Text(
+                        text = HumanSummaryGenerator.formatTemperature(day.tempMaxC, tempUnit),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = highLineColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Dual smooth spline curves (Máx & Mín)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+            ) {
+                val count = daily.size
+                if (count < 2) return@Canvas
+                val slotW = size.width / count
+                val padY = 12.dp.toPx()
+                val usableH = size.height - padY * 2f
+
+                fun pointFor(index: Int, tempC: Double): Offset {
+                    val x = index * slotW + slotW / 2f
+                    val y = padY + (1f - ((tempC - minT) / span).toFloat()) * usableH
+                    return Offset(x, y)
+                }
+
+                val highPath = Path()
+                val lowPath = Path()
+                daily.forEachIndexed { idx, day ->
+                    val hp = pointFor(idx, day.tempMaxC)
+                    val lp = pointFor(idx, day.tempMinC)
+                    if (idx == 0) {
+                        highPath.moveTo(hp.x, hp.y)
+                        lowPath.moveTo(lp.x, lp.y)
+                    } else {
+                        val prevH = pointFor(idx - 1, daily[idx - 1].tempMaxC)
+                        val prevL = pointFor(idx - 1, daily[idx - 1].tempMinC)
+                        val cx = (prevH.x + hp.x) / 2f
+                        highPath.cubicTo(cx, prevH.y, cx, hp.y, hp.x, hp.y)
+                        lowPath.cubicTo(cx, prevL.y, cx, lp.y, lp.x, lp.y)
+                    }
+                }
+
+                drawPath(
+                    path = highPath,
+                    color = highLineColor,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawPath(
+                    path = lowPath,
+                    color = lowLineColor,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                daily.forEachIndexed { idx, day ->
+                    val hp = pointFor(idx, day.tempMaxC)
+                    val lp = pointFor(idx, day.tempMinC)
+                    drawCircle(color = highLineColor.copy(alpha = 0.28f), radius = 6.dp.toPx(), center = hp)
+                    drawCircle(color = highLineColor, radius = 3.2.dp.toPx(), center = hp)
+                    drawCircle(color = lowLineColor.copy(alpha = 0.28f), radius = 6.dp.toPx(), center = lp)
+                    drawCircle(color = lowLineColor, radius = 3.2.dp.toPx(), center = lp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Min temperature labels
+            Row(modifier = Modifier.fillMaxWidth()) {
+                daily.forEach { day ->
+                    Text(
+                        text = HumanSummaryGenerator.formatTemperature(day.tempMinC, tempUnit),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = lowLineColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Rain chance indicator per day
+            Row(modifier = Modifier.fillMaxWidth()) {
+                daily.forEach { day ->
+                    val prob = day.precipitationProbabilityMax
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (prob >= 20) {
+                            Icon(
+                                imageVector = Icons.Rounded.WaterDrop,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = "$prob%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.accent,
+                                maxLines = 1
+                            )
+                        } else {
+                            Text(
+                                text = "—",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted.copy(alpha = 0.55f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Legend row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(highLineColor))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(text = "Máxima", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                Spacer(modifier = Modifier.width(16.dp))
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(lowLineColor))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(text = "Mínima", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
             }
         }
     }
@@ -233,7 +535,7 @@ private fun InteractiveTemperatureCurveCard(
             return@LaunchedEffect
         }
         drawReveal.snapTo(0f)
-        drawReveal.animateTo(1f, tween(durationMillis = 900, easing = FastOutSlowInEasing))
+        drawReveal.animateTo(1f, tween(durationMillis = 720, easing = FastOutSlowInEasing))
     }
 
     val minT = hourly.minOf { it.temperatureC }
@@ -243,7 +545,6 @@ private fun InteractiveTemperatureCurveCard(
 
     LiquidGlassCard(
         palette = palette,
-        glidingSheen = true,
         reducedMotion = reducedMotion,
         modifier = Modifier
             .fillMaxWidth()
@@ -262,7 +563,7 @@ private fun InteractiveTemperatureCurveCard(
                         color = palette.textMuted
                     )
                     Text(
-                        text = "Deslize no gráfico para inspecionar",
+                        text = "Deslize no gráfico para ver cada hora",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted.copy(alpha = 0.8f)
                     )
@@ -290,12 +591,11 @@ private fun InteractiveTemperatureCurveCard(
 
             Spacer(modifier = Modifier.height(14.dp))
             val accent = palette.accent
-            val reveal = drawReveal.value
 
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(106.dp)
+                    .height(104.dp)
                     .pointerInput(hourly) {
                         detectTapGestures { offset ->
                             val idx = ((offset.x / size.width.coerceAtLeast(1)) * (hourly.size - 1))
@@ -313,6 +613,7 @@ private fun InteractiveTemperatureCurveCard(
                         }
                     }
             ) {
+                val reveal = drawReveal.value
                 val padY = 14.dp.toPx()
                 val usableH = size.height - padY * 2f
                 val stepX = size.width / (hourly.size - 1).coerceAtLeast(1)
@@ -341,7 +642,7 @@ private fun InteractiveTemperatureCurveCard(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent)
+                            colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent)
                         )
                     )
                     drawPath(
@@ -351,7 +652,6 @@ private fun InteractiveTemperatureCurveCard(
                     )
                 }
 
-                // Vertical scrub crosshair + glowing bead on selected hour
                 val selX = selectedIdx * stepX
                 val selY = padY + (1f - ((selected.temperatureC - minT) / range).toFloat()) * usableH
                 if (reveal > 0.2f) {
@@ -406,7 +706,7 @@ private fun PrecipitationVolumeCard(
             return@LaunchedEffect
         }
         grow.snapTo(0f)
-        grow.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+        grow.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
     }
 
     val total24 = hourly.sumOf { it.precipitationMm }
@@ -444,19 +744,21 @@ private fun PrecipitationVolumeCard(
                 Text(
                     text = "Total ${HumanSummaryGenerator.formatPrecipitation(total24)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
             val accent = palette.accent
-            val progress = grow.value
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(66.dp)
+                    .height(64.dp)
             ) {
                 if (hourly.isEmpty()) return@Canvas
+                val progress = grow.value
                 val slot = size.width / hourly.size
                 val barW = (slot * 0.60f).coerceAtLeast(3.dp.toPx())
                 drawLine(
@@ -487,7 +789,7 @@ private fun PrecipitationVolumeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Gráfico nativo sem rastreadores ou WebView.",
+                    text = "Toque em \"Radar externo\" para abrir o mapa de nuvens.",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     modifier = Modifier.weight(1f)
@@ -507,7 +809,9 @@ private fun PrecipitationVolumeCard(
                         Text(
                             text = "Radar externo",
                             style = MaterialTheme.typography.labelLarge,
-                            color = palette.accent
+                            color = palette.accent,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
@@ -564,12 +868,14 @@ private fun DailyForecastRowCard(
                     Text(
                         text = day.dayLabel,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 1
                     )
                     Text(
                         text = day.shortDate,
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
+                        color = palette.textMuted,
+                        maxLines = 1
                     )
                 }
 
@@ -596,9 +902,9 @@ private fun DailyForecastRowCard(
 
                 Text(
                     text = HumanSummaryGenerator.formatTemperature(day.tempMinC, tempUnit),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = palette.textMuted,
-                    modifier = Modifier.width(32.dp)
+                    modifier = Modifier.width(34.dp)
                 )
 
                 Box(
@@ -628,9 +934,12 @@ private fun DailyForecastRowCard(
 
                 Text(
                     text = HumanSummaryGenerator.formatTemperature(day.tempMaxC, tempUnit),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = palette.textPrimary,
-                    modifier = Modifier.width(32.dp)
+                    modifier = Modifier.width(34.dp)
                 )
 
                 Icon(

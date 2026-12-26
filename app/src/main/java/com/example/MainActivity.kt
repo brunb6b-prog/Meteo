@@ -79,6 +79,7 @@ import com.example.ui.components.AtmospherePalettes
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AlertsScreen
 import com.example.ui.screens.CitiesScreen
 import com.example.ui.screens.ForecastScreen
@@ -114,13 +115,15 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
 
     var currentTab by remember { mutableStateOf(AtmosDestination.TODAY) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grantedMap ->
+        val anyGranted = grantedMap.values.any { it }
+        if (anyGranted) {
             viewModel.fetchDeviceLocationWeather()
             currentTab = AtmosDestination.TODAY
         } else {
@@ -150,7 +153,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         viewModel.consumeStatusBanner()
     }
 
-    if (!showSettings && currentTab != AtmosDestination.TODAY) {
+    if (!showSettings && !showAbout && currentTab != AtmosDestination.TODAY) {
         BackHandler { currentTab = AtmosDestination.TODAY }
     }
 
@@ -170,19 +173,24 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
             containerColor = Color(0xFF142235),
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            title = { Text("Localização sob demanda") },
+            title = { Text("Detectar sua localização") },
             text = {
                 Text(
-                    "O ATMOS usa apenas sua localização aproximada quando você toca em \"Atualizar\", " +
-                        "sem rastreamento em segundo plano. Se preferir não compartilhar, você pode buscar " +
-                        "qualquer cidade manualmente."
+                    "O ATMOS consulta sua localização apenas quando você toca em \"Atualizar\", " +
+                        "para mostrar o bairro ou cidade exatos. Nada é monitorado em segundo plano, " +
+                        "e você pode escolher qualquer cidade manualmente quando preferir."
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showLocationRationale = false
-                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accent,
@@ -219,7 +227,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(bottom = if (showSettings) 16.dp else 88.dp)
+                        .padding(bottom = if (showSettings || showAbout) 16.dp else 88.dp)
                 )
             }
         ) { innerPadding ->
@@ -231,7 +239,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                 val isWideScreen = maxWidth >= 840.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isWideScreen && !showSettings) {
+                    if (isWideScreen && !showSettings && !showAbout) {
                         AtmosSideRail(
                             currentTab = currentTab,
                             activeAlertCount = activeAlertCount,
@@ -247,44 +255,49 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                             .statusBarsPadding(),
                         contentAlignment = Alignment.TopCenter
                     ) {
+                        val routeKey = when {
+                            showAbout -> "about"
+                            showSettings -> "settings"
+                            else -> "tab_${currentTab.name}"
+                        }
                         AnimatedContent(
-                            targetState = showSettings to currentTab,
+                            targetState = routeKey,
                             transitionSpec = {
-                                val enteringSettings = targetState.first && !initialState.first
-                                val leavingSettings = !targetState.first && initialState.first
-                                val forwardTab = targetState.second.ordinal > initialState.second.ordinal
-                                if (enteringSettings) {
+                                val enteringSub = targetState == "settings" || targetState == "about"
+                                val leavingSub = initialState == "settings" || initialState == "about"
+                                if (enteringSub && !leavingSub) {
                                     (androidx.compose.animation.slideInVertically(
                                         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 320f)
-                                    ) { it / 12 } + fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
-                                        fadeOut(androidx.compose.animation.core.tween(180))
-                                } else if (leavingSettings) {
-                                    fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
+                                    ) { it / 14 } + fadeIn(androidx.compose.animation.core.tween(220))) togetherWith
+                                        fadeOut(androidx.compose.animation.core.tween(160))
+                                } else if (!enteringSub && leavingSub) {
+                                    fadeIn(androidx.compose.animation.core.tween(200)) togetherWith
                                         (androidx.compose.animation.slideOutVertically(
-                                            animationSpec = androidx.compose.animation.core.tween(200)
-                                        ) { it / 14 } + fadeOut(androidx.compose.animation.core.tween(160)))
+                                            animationSpec = androidx.compose.animation.core.tween(180)
+                                        ) { it / 16 } + fadeOut(androidx.compose.animation.core.tween(150)))
                                 } else {
-                                    val dir = if (forwardTab) 1 else -1
-                                    (androidx.compose.animation.slideInHorizontally(
-                                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 340f)
-                                    ) { (it * 0.08f * dir).toInt() } +
-                                        androidx.compose.animation.scaleIn(initialScale = 0.985f) +
-                                        fadeIn(androidx.compose.animation.core.tween(260))) togetherWith
-                                        (androidx.compose.animation.slideOutHorizontally(
-                                            animationSpec = androidx.compose.animation.core.tween(200)
-                                        ) { (-it * 0.06f * dir).toInt() } +
-                                            fadeOut(androidx.compose.animation.core.tween(160)))
+                                    fadeIn(androidx.compose.animation.core.tween(200)) togetherWith
+                                        fadeOut(androidx.compose.animation.core.tween(150))
                                 }
                             },
                             label = "atmosScreen"
-                        ) { (settingsOpen, tab) ->
-                            if (settingsOpen) {
+                        ) { key ->
+                            if (key == "about") {
+                                AboutScreen(
+                                    palette = palette,
+                                    reducedMotion = preferences.reducedMotion,
+                                    onBack = { showAbout = false },
+                                    onClearCache = viewModel::clearLocalCache
+                                )
+                            } else if (key == "settings") {
                                 SettingsScreen(
                                     preferences = preferences,
                                     palette = palette,
                                     onBack = { showSettings = false },
                                     onTemperatureUnitChange = viewModel::setTemperatureUnit,
                                     onWindUnitChange = viewModel::setWindUnit,
+                                    onPressureUnitChange = viewModel::setPressureUnit,
+                                    onVisibilityUnitChange = viewModel::setVisibilityUnit,
                                     onReducedMotionChange = viewModel::setReducedMotion,
                                     onAlertThresholdsChange = viewModel::updateAlertThresholds,
                                     onRequestNotificationPermission = {
@@ -312,9 +325,12 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                             viewModel.sendTestNotification()
                                         }
                                     },
+                                    onOpenAbout = { showAbout = true },
                                     onClearCache = viewModel::clearLocalCache
                                 )
                             } else {
+                                val tab = AtmosDestination.entries.firstOrNull { "tab_${it.name}" == key }
+                                    ?: currentTab
                                 when (tab) {
                                     AtmosDestination.TODAY -> TodayScreen(
                                         uiState = forecastState,
@@ -369,7 +385,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                         }
 
                         // Floating Liquid Glass bottom navigation pill for compact/medium screens
-                        if (!isWideScreen && !showSettings) {
+                        if (!isWideScreen && !showSettings && !showAbout) {
                             AtmosFloatingBottomBar(
                                 currentTab = currentTab,
                                 activeAlertCount = activeAlertCount,

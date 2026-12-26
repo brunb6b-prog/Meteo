@@ -130,7 +130,7 @@ fun AlertsScreen(
                     numberLabel = "NÍVEL 1",
                     title = "Alertas Oficiais",
                     subtitle = if (officialState.sourceLabel.isNotBlank()) officialState.sourceLabel
-                    else "Feeds públicos governamentais",
+                    else "Avisos oficiais (INMET / NWS)",
                     accent = palette.accent,
                     palette = palette
                 )
@@ -149,7 +149,7 @@ fun AlertsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Consultando feed oficial da região…",
+                                text = "Verificando avisos oficiais da região…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary
                             )
@@ -185,14 +185,14 @@ fun AlertsScreen(
                             AtmosSafeMint
                         )
                         OfficialFeedStatus.UNAVAILABLE_REGION -> Quad(
-                            "Feed governamental indisponível na região",
-                            "Ainda não há feed público integrado para este país. Os avisos preventivos locais continuam funcionando abaixo.",
+                            "Sem avisos oficiais para esta região",
+                            "Ainda não há integração oficial para este país. Os avisos preventivos locais continuam funcionando abaixo.",
                             Icons.Rounded.Public,
                             palette.textSecondary
                         )
                         OfficialFeedStatus.FEED_ERROR -> Quad(
-                            "Feed oficial temporariamente fora do ar",
-                            "Não foi possível consultar os comunicados governamentais agora. Em situações de risco, acompanhe diretamente a Defesa Civil.",
+                            "Avisos oficiais indisponíveis agora",
+                            "Não foi possível consultar os comunicados oficiais no momento. Em situações de risco, acompanhe diretamente a Defesa Civil.",
                             Icons.Rounded.GppMaybe,
                             AtmosAlertAmber
                         )
@@ -245,7 +245,7 @@ fun AlertsScreen(
                 SectionBadgeHeader(
                     numberLabel = "NÍVEL 2",
                     title = "Alertas Preventivos Locais",
-                    subtitle = "Calculados por limiares objetivos da previsão de 24h",
+                    subtitle = "Baseados na previsão das próximas 24h",
                     accent = AtmosAlertAmber,
                     palette = palette
                 )
