@@ -20,6 +20,8 @@ object WeatherSecurityValidator {
         "api.weather.gov",
         "alerts.weather.gov",
         "www.gov.br",
+        "gov.br",
+        "cruzvermelha.org.br",
         "windy.com",
         "www.windy.com",
         "github.com",

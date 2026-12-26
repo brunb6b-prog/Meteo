@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.security.WeatherSecurityValidator
 import com.example.domain.model.AlertSeverity
+import com.example.domain.model.BrazilSolidarityChannels
 import com.example.domain.model.HumanSummaryGenerator
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.OfficialFeedStatus
@@ -364,6 +366,100 @@ fun AlertsScreen(
                                 Text("Ativar")
                             }
                         }
+                    }
+                }
+            }
+
+            // LEVEL 3: Verified Brazil-wide emergency support & solidarity channels
+            item(key = "brazil_solidarity_section") {
+                Spacer(modifier = Modifier.height(6.dp))
+                SectionBadgeHeader(
+                    numberLabel = "Brasil",
+                    title = "Apoio e doações oficiais",
+                    subtitle = "Canais verificados em casos de enchentes e emergências",
+                    accent = palette.accent,
+                    palette = palette
+                )
+            }
+
+            item(key = "brazil_solidarity_card") {
+                LiquidGlassCard(
+                    palette = palette,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("brazil_solidarity_card")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VolunteerActivism,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Receba alertas gratuitos da Defesa Civil enviando o seu CEP por SMS para ${BrazilSolidarityChannels.DEFESA_CIVIL_SMS_CODE}.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary
+                            )
+                        }
+
+                        BrazilSolidarityChannels.nationalChannels.forEach { channel ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = channel.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.textPrimary
+                                    )
+                                    Text(
+                                        text = channel.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        val safeUrl = WeatherSecurityValidator.validateExternalHttpsUrl(channel.url)
+                                        if (safeUrl != null) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("solidarity_link_${channel.id}")
+                                ) {
+                                    Text("Abrir", color = palette.accent)
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                        contentDescription = stringResource(R.string.cd_external_link),
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Para sua segurança, doe apenas pelos portais oficiais do governo do seu estado ou instituições reconhecidas.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
                     }
                 }
             }

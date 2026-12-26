@@ -98,6 +98,12 @@ class AtmosViewModel(
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
 
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
+    private val _updateBannerDismissed = MutableStateFlow(false)
+    val updateBannerDismissed: StateFlow<Boolean> = _updateBannerDismissed.asStateFlow()
+
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
@@ -169,9 +175,18 @@ class AtmosViewModel(
             try {
                 when (val result = updateChecker.checkForUpdate()) {
                     is AppUpdateCheckResult.UpdateAvailable -> {
+                        val isNewVersion = _availableUpdate.value?.latestVersion != result.info.latestVersion
                         _availableUpdate.value = result.info
+                        if (isNewVersion) {
+                            _updateBannerDismissed.value = false
+                        }
+                        if (userInitiated) {
+                            _showUpdateDialog.value = true
+                        }
                     }
                     is AppUpdateCheckResult.UpToDate -> {
+                        _availableUpdate.value = null
+                        _showUpdateDialog.value = false
                         if (userInitiated) {
                             _statusBanner.value = "Você já está na versão mais recente."
                         }
@@ -188,8 +203,18 @@ class AtmosViewModel(
         }
     }
 
+    fun openUpdateDialog() {
+        if (_availableUpdate.value != null) {
+            _showUpdateDialog.value = true
+        }
+    }
+
     fun dismissUpdateDialog() {
-        _availableUpdate.value = null
+        _showUpdateDialog.value = false
+    }
+
+    fun dismissUpdateBanner() {
+        _updateBannerDismissed.value = true
     }
 
     fun refreshCurrent() {

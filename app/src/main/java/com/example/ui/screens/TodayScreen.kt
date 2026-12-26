@@ -102,10 +102,13 @@ import com.example.domain.model.WeatherLocation
 import com.example.ui.components.AqiRingGauge
 import com.example.ui.components.AtmosLogoMark
 import com.example.ui.components.AtmosphericPalette
+import com.example.data.repository.AppUpdateInfo
 import com.example.ui.components.CityPagerDots
+import com.example.ui.components.DiscreetUpdateBanner
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.MoonPhaseGlyph
 import com.example.ui.components.RollingMetricText
+import com.example.ui.components.SolidarityEmergencyBanner
 import com.example.ui.components.SunHorizonProgressBar
 import com.example.ui.components.TodaySkeletonLoading
 import com.example.ui.components.WeatherGlyph
@@ -133,7 +136,11 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
     savedCities: List<CitySummary> = emptyList(),
     onSelectLocation: (WeatherLocation) -> Unit = {},
-    onShareWeather: (WeatherSnapshot) -> Unit = {}
+    onShareWeather: (WeatherSnapshot) -> Unit = {},
+    availableUpdate: AppUpdateInfo? = null,
+    showUpdateBanner: Boolean = false,
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val motionAllowed = remember(preferences.reducedMotion, context) {
@@ -266,6 +273,7 @@ fun TodayScreen(
                     isFromGps = snapshot.location.isFromGps,
                     isRefreshing = uiState.isRefreshing,
                     canShare = true,
+                    hasUpdate = availableUpdate != null,
                     reducedMotion = preferences.reducedMotion,
                     palette = palette,
                     onCityClick = onOpenCities,
@@ -280,6 +288,17 @@ fun TodayScreen(
                     palette = palette,
                     onSelectCity = { onSelectLocation(it.location) }
                 )
+
+                if (showUpdateBanner && availableUpdate != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    DiscreetUpdateBanner(
+                        info = availableUpdate,
+                        palette = palette,
+                        onOpenDetails = onOpenUpdateDialog,
+                        onDismiss = onDismissUpdateBanner
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
 
                 PullToRefreshBox(
                     isRefreshing = uiState.isRefreshing,
@@ -375,6 +394,18 @@ fun TodayScreen(
                                 officialAlerts = officialAlerts,
                                 preventiveAlerts = preventiveAlerts,
                                 reducedMotion = preferences.reducedMotion,
+                                palette = palette,
+                                onClick = onOpenAlerts
+                            )
+                        }
+                    }
+
+                    val hasSevereOfficial = officialAlerts.any {
+                        it.severity == AlertSeverity.HIGH || it.severity == AlertSeverity.EXTREME
+                    }
+                    if (hasSevereOfficial) {
+                        item(key = "solidarity_banner") {
+                            SolidarityEmergencyBanner(
                                 palette = palette,
                                 onClick = onOpenAlerts
                             )
@@ -529,6 +560,7 @@ private fun TodayTopBar(
     isFromGps: Boolean,
     isRefreshing: Boolean,
     canShare: Boolean,
+    hasUpdate: Boolean = false,
     reducedMotion: Boolean,
     palette: AtmosphericPalette,
     onCityClick: () -> Unit,
@@ -617,16 +649,29 @@ private fun TodayTopBar(
                     )
                 }
             }
-            IconButton(
-                onClick = onSettingsClick,
-                modifier = Modifier.testTag("open_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = stringResource(R.string.cd_settings),
-                    tint = palette.textPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
+            Box(contentAlignment = Alignment.Center) {
+                IconButton(
+                    onClick = onSettingsClick,
+                    modifier = Modifier.testTag("open_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = stringResource(R.string.cd_settings),
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                if (hasUpdate) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 10.dp, end = 10.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(palette.accent)
+                            .testTag("settings_update_dot")
+                    )
+                }
             }
         }
     }

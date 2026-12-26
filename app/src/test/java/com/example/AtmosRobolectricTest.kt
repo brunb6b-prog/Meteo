@@ -24,8 +24,12 @@ import com.example.domain.model.WeatherSnapshot
 import com.example.data.repository.AppUpdateChecker
 import com.example.data.repository.AppUpdateInfo
 import com.example.ui.OfficialAlertsUiState
+import com.example.core.security.WeatherSecurityValidator
+import com.example.domain.model.BrazilSolidarityChannels
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AtmospherePalettes
+import com.example.ui.components.DiscreetUpdateBanner
+import com.example.ui.components.SolidarityEmergencyBanner
 import com.example.ui.components.TodaySkeletonLoading
 import com.example.ui.components.YesterdayComparisonPill
 import com.example.ui.screens.AlertsScreen
@@ -334,5 +338,50 @@ class AtmosRobolectricTest {
             androidx.compose.ui.test.hasTestTag("compact_today_switch")
         )
         composeTestRule.onNodeWithTag("compact_today_switch").assertIsDisplayed()
+    }
+
+    @Test
+    fun `discreet update banner and solidarity notice render and validate official urls`() {
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+        val info = AppUpdateInfo(
+            currentVersion = "1.1",
+            latestVersion = "1.2",
+            title = "Versão 1.2",
+            notes = "Aviso discreto de atualização e canais oficiais de apoio.",
+            downloadUrl = "https://github.com/brunb6b-prog/Meteo/releases/download/v1.2/ATMOS-v1.2.apk",
+            sizeLabel = "15,0 MB"
+        )
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                androidx.compose.foundation.layout.Column {
+                    DiscreetUpdateBanner(
+                        info = info,
+                        palette = palette,
+                        onOpenDetails = {},
+                        onDismiss = {}
+                    )
+                    SolidarityEmergencyBanner(
+                        palette = palette,
+                        onClick = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("discreet_update_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dismiss_update_banner_button").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Nova versão 1.2 disponível").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("solidarity_emergency_banner").assertIsDisplayed()
+
+        BrazilSolidarityChannels.nationalChannels.forEach { channel ->
+            assertTrue(WeatherSecurityValidator.validateExternalHttpsUrl(channel.url) != null)
+        }
+        assertTrue(
+            WeatherSecurityValidator.validateExternalHttpsUrl("https://www.defesacivil.sc.gov.br/") != null
+        )
+        assertFalse(
+            WeatherSecurityValidator.validateExternalHttpsUrl("https://doacao-falsa-exemplo.com/pix") != null
+        )
     }
 }

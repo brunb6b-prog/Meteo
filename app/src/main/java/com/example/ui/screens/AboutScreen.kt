@@ -60,7 +60,9 @@ fun AboutScreen(
     palette: AtmosphericPalette,
     reducedMotion: Boolean,
     isCheckingUpdate: Boolean = false,
+    availableUpdateVersion: String? = null,
     onCheckForUpdate: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
     onBack: () -> Unit,
     onClearCache: () -> Unit,
     modifier: Modifier = Modifier
@@ -135,13 +137,23 @@ fun AboutScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.accent
                         )
+                        if (availableUpdateVersion != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Nova versão $availableUpdateVersion disponível",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                        }
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
-                            onClick = onCheckForUpdate,
+                            onClick = if (availableUpdateVersion != null) onOpenUpdateDialog else onCheckForUpdate,
                             enabled = !isCheckingUpdate,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.accent.copy(alpha = 0.20f),
-                                contentColor = palette.accent
+                                containerColor = if (availableUpdateVersion != null) palette.accent
+                                else palette.accent.copy(alpha = 0.20f),
+                                contentColor = if (availableUpdateVersion != null) Color(0xFF0A1420)
+                                else palette.accent
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("check_update_button")
@@ -161,7 +173,12 @@ fun AboutScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Procurar atualização", maxLines = 1, softWrap = false)
+                                Text(
+                                    text = if (availableUpdateVersion != null) "Ver atualização $availableUpdateVersion"
+                                    else "Procurar atualização",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }

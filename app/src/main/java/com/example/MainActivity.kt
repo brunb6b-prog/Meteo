@@ -116,6 +116,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     val isLocating by viewModel.isLocating.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val updateBannerDismissed by viewModel.updateBannerDismissed.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -216,9 +218,10 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         )
     }
 
-    availableUpdate?.let { updateInfo ->
+    val dialogUpdate = availableUpdate
+    if (showUpdateDialog && dialogUpdate != null) {
         AppUpdateDialog(
-            info = updateInfo,
+            info = dialogUpdate,
             palette = palette,
             onDownloadClick = { url ->
                 val safeUrl = com.example.core.security.WeatherSecurityValidator.validateExternalHttpsUrl(url)
@@ -316,7 +319,9 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                     palette = palette,
                                     reducedMotion = preferences.reducedMotion,
                                     isCheckingUpdate = isCheckingUpdate,
+                                    availableUpdateVersion = availableUpdate?.latestVersion,
                                     onCheckForUpdate = { viewModel.checkForAppUpdate(userInitiated = true) },
+                                    onOpenUpdateDialog = viewModel::openUpdateDialog,
                                     onBack = { showAbout = false },
                                     onClearCache = viewModel::clearLocalCache
                                 )
@@ -378,7 +383,11 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                     viewModel.showStatusMessage("Não foi possível compartilhar agora.")
                                                 }
                                             }
-                                        }
+                                        },
+                                        availableUpdate = availableUpdate,
+                                        showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
+                                        onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner
                                     )
                                     AtmosDestination.FORECAST -> ForecastScreen(
                                         uiState = forecastState,
