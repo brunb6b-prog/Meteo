@@ -147,7 +147,7 @@ class AtmosNotifier(private val context: Context) {
     ) {
         val mgr = NotificationManagerCompat.from(context)
         if (!enabled || !hasNotificationPermission()) {
-            mgr.cancel(LIVE_NOTIFICATION_ID)
+            runCatching { mgr.cancel(LIVE_NOTIFICATION_ID) }
             return
         }
         ensureChannels()
@@ -194,33 +194,6 @@ class AtmosNotifier(private val context: Context) {
 
         return runCatching {
             NotificationManagerCompat.from(context).notify(alert.id.hashCode(), notification)
-            true
-        }.getOrDefault(false)
-    }
-
-    fun sendTestNotification(
-        locationName: String,
-        snapshot: WeatherSnapshot?,
-        tempUnit: TemperatureUnit
-    ): Boolean {
-        if (snapshot != null) {
-            return showDailyWeatherNotification(snapshot, tempUnit)
-        }
-        if (!hasNotificationPermission()) return false
-        ensureChannels()
-        val iconBitmap = drawCompactWeatherIcon(WeatherCategory.PARTLY_CLOUDY, true)
-        val notification = NotificationCompat.Builder(context, CHANNEL_DAILY_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setLargeIcon(iconBitmap)
-            .setContentTitle("$locationName, 22°~30°")
-            .setContentText("Toque para ver mais informações do clima!")
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(openAppIntent(DAILY_NOTIFICATION_ID))
-            .setAutoCancel(true)
-            .build()
-
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(DAILY_NOTIFICATION_ID, notification)
             true
         }.getOrDefault(false)
     }

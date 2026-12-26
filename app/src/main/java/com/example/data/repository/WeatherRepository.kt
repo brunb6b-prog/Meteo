@@ -239,7 +239,7 @@ class WeatherRepository(
                         longitude = lon,
                         timezone = dto.timezone?.take(64).orEmpty().ifBlank { "auto" }
                     )
-                }
+                }.distinctBy { it.id }
             }
         }
 
@@ -283,6 +283,7 @@ class WeatherRepository(
                 val parsed = runCatching {
                     alertsListAdapter.fromJson(cached.payloadJson).orEmpty()
                 }.getOrDefault(emptyList())
+                    .distinctBy { it.id }
                 val status = runCatching { OfficialFeedStatus.valueOf(cached.status) }
                     .getOrDefault(OfficialFeedStatus.FEED_ERROR)
                 return@withContext OfficialAlertsResult(
@@ -307,7 +308,7 @@ class WeatherRepository(
                 val estados = warning.estados.orEmpty().lowercase(Locale("pt", "BR"))
                 (targetName.length >= 3 && municipios.contains(targetName)) ||
                     (targetRegion.length >= 2 && estados.contains(targetRegion))
-            }.take(6)
+            }
 
             val alerts = matched.mapNotNull { w ->
                 val title = WeatherSecurityValidator.sanitizeFeedText(w.descricao, 120)
@@ -329,9 +330,11 @@ class WeatherRepository(
                     .filter { it.isNotBlank() }
                     .joinToString(" ")
                     .ifBlank { "Siga as orientações da Defesa Civil local." }
+                val stableId = w.id?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "${title.hashCode()}_${w.dataInicio.orEmpty().hashCode()}"
 
                 OfficialAlert(
-                    id = "inmet_${w.id ?: title.hashCode()}",
+                    id = "inmet_$stableId",
                     title = title,
                     description = description,
                     instruction = instruction,
@@ -345,6 +348,8 @@ class WeatherRepository(
                     )
                 )
             }
+                .distinctBy { it.id }
+                .take(6)
 
             OfficialAlertsResult(
                 status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
@@ -366,7 +371,7 @@ class WeatherRepository(
         return try {
             val point = String.format(Locale.ROOT, "%.4f,%.4f", location.latitude, location.longitude)
             val response = nwsAlertsApi.getActiveAlerts(point)
-            val alerts = response.features.orEmpty().take(6).mapNotNull { feature ->
+            val alerts = response.features.orEmpty().mapNotNull { feature ->
                 val p = feature.properties ?: return@mapNotNull null
                 val title = WeatherSecurityValidator.sanitizeFeedText(p.event ?: p.headline, 120)
                 if (title.isBlank()) return@mapNotNull null
@@ -376,8 +381,10 @@ class WeatherRepository(
                     "moderate" -> AlertSeverity.MODERATE
                     else -> AlertSeverity.LOW
                 }
+                val stableId = feature.id?.hashCode()?.toString()
+                    ?: "${title.hashCode()}_${p.effective.orEmpty().hashCode()}"
                 OfficialAlert(
-                    id = "nws_${feature.id?.hashCode() ?: title.hashCode()}",
+                    id = "nws_$stableId",
                     title = title,
                     description = WeatherSecurityValidator.sanitizeFeedText(p.description ?: p.headline, 500),
                     instruction = WeatherSecurityValidator.sanitizeFeedText(p.instruction, 350)
@@ -391,6 +398,8 @@ class WeatherRepository(
                     safeExternalUrl = WeatherSecurityValidator.validateExternalHttpsUrl(p.web)
                 )
             }
+                .distinctBy { it.id }
+                .take(6)
             OfficialAlertsResult(
                 status = if (alerts.isNotEmpty()) OfficialFeedStatus.LOADED else OfficialFeedStatus.NONE_ACTIVE,
                 alerts = alerts,
@@ -472,7 +481,7 @@ class WeatherRepository(
                 uvIndex = uv,
                 isDay = isDayVal
             )
-        }
+        }.distinctBy { it.isoTime }
 
         val currentDewPoint = hourlyDto?.dewPoint2m?.getOrNull(startIndex)
             ?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) } ?: (tempC - 5.0)
@@ -500,6 +509,8 @@ class WeatherRepository(
                 !WeatherSecurityValidator.isPlausibleTemperatureC(minT)
             ) return@mapIndexedNotNull null
 
+            val safeMin = minOf(minT, maxT)
+            val safeMax = maxOf(minT, maxT)
             val sunriseIso = dailyDto.sunrise?.getOrNull(idx).orEmpty()
             val sunsetIso = dailyDto.sunset?.getOrNull(idx).orEmpty()
             DailyForecastPoint(
@@ -507,11 +518,11 @@ class WeatherRepository(
                 dayLabel = formatDayLabel(dateIso, offset),
                 shortDate = formatShortDate(dateIso),
                 weatherCode = dailyDto.weatherCode?.getOrNull(idx) ?: 0,
-                tempMaxC = maxT,
-                tempMinC = minT,
+                tempMaxC = safeMax,
+                tempMinC = safeMin,
                 feelsLikeMaxC = dailyDto.apparentTemperatureMax?.getOrNull(idx)?.takeIf {
                     WeatherSecurityValidator.isPlausibleTemperatureC(it)
-                } ?: maxT,
+                } ?: safeMax,
                 sunriseIso = sunriseIso,
                 sunsetIso = sunsetIso,
                 sunriseLabel = extractHourMinute(sunriseIso),
@@ -522,7 +533,7 @@ class WeatherRepository(
                 windSpeedMaxKmh = (dailyDto.windSpeed10mMax?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 450.0),
                 windGustsMaxKmh = (dailyDto.windGusts10mMax?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 450.0)
             )
-        }
+        }.distinctBy { it.isoDate }
 
         val resolvedLocation = location.copy(
             timezone = response.timezone?.take(64).orEmpty().ifBlank { location.timezone }

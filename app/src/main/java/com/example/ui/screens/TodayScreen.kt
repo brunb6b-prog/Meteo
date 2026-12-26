@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -885,7 +885,10 @@ private fun HourlyForecastCard(
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(hourly, key = { it.isoTime }) { point ->
+                itemsIndexed(
+                    hourly,
+                    key = { index, point -> "hourly_${point.isoTime}_$index" }
+                ) { _, point ->
                     val isNow = point.hourLabel == "Agora"
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,

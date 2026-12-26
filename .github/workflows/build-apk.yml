@@ -91,6 +91,7 @@ jobs:
           fi
           ASSET_NAME="ATMOS-${RELEASE_TAG}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$ASSET_NAME"
+          echo "Resolved release: tag=${RELEASE_TAG}, should_release=${SHOULD_RELEASE}, asset=${ASSET_NAME}"
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
           echo "SHOULD_RELEASE=$SHOULD_RELEASE" >> "$GITHUB_ENV"
@@ -105,6 +106,8 @@ jobs:
       - name: Publish public GitHub Release automatically
         if: env.SHOULD_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ATMOS ${{ env.RELEASE_TAG }}

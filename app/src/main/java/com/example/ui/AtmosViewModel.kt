@@ -26,6 +26,7 @@ import com.example.domain.model.WindUnit
 import com.example.notifications.AtmosNotifier
 import com.example.widget.AtmosWeatherWidget
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -109,6 +110,7 @@ class AtmosViewModel(
 
     private val searchQueryFlow = MutableStateFlow("")
     private var lastNotifiedAlertKey: String? = null
+    private var activeLoadJob: Job? = null
 
     val preferences: StateFlow<UserPreferences> = preferencesStore.preferencesFlow
         .stateIn(
@@ -188,7 +190,14 @@ class AtmosViewModel(
                         _availableUpdate.value = null
                         _showUpdateDialog.value = false
                         if (userInitiated) {
-                            _statusBanner.value = "Você já está na versão mais recente."
+                            _statusBanner.value = "Você já está na versão mais recente (${result.latestPublishedVersion})."
+                        }
+                    }
+                    is AppUpdateCheckResult.NoPublicRelease -> {
+                        _availableUpdate.value = null
+                        _showUpdateDialog.value = false
+                        if (userInitiated) {
+                            _statusBanner.value = "Nenhuma versão pública encontrada. Confira se o repositório está público."
                         }
                     }
                     is AppUpdateCheckResult.Unavailable -> {
@@ -376,7 +385,8 @@ class AtmosViewModel(
     }
 
     private fun loadWeatherFor(location: WeatherLocation, showLoadingIfEmpty: Boolean) {
-        viewModelScope.launch {
+        activeLoadJob?.cancel()
+        activeLoadJob = viewModelScope.launch {
             val cached = repository.getCachedSnapshot(location)
             if (cached != null) {
                 _forecastState.value = ForecastUiState.Success(

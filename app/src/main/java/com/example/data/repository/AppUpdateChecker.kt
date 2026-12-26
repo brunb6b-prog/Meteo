@@ -20,7 +20,8 @@ data class AppUpdateInfo(
 
 sealed class AppUpdateCheckResult {
     data class UpdateAvailable(val info: AppUpdateInfo) : AppUpdateCheckResult()
-    data object UpToDate : AppUpdateCheckResult()
+    data class UpToDate(val latestPublishedVersion: String) : AppUpdateCheckResult()
+    data object NoPublicRelease : AppUpdateCheckResult()
     data object Unavailable : AppUpdateCheckResult()
 }
 
@@ -35,15 +36,24 @@ class AppUpdateChecker(
         installedVersion: String = BuildConfig.VERSION_NAME
     ): AppUpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            val release = updateApi.getLatestRelease()
-            if (release.draft == true || release.prerelease == true) {
-                return@withContext AppUpdateCheckResult.UpToDate
-            }
-            val rawTag = release.tagName?.trim().orEmpty()
-            if (rawTag.isBlank()) return@withContext AppUpdateCheckResult.UpToDate
+            val release = try {
+                val latest = updateApi.getLatestRelease()
+                if (latest.draft == true || latest.prerelease == true) null else latest
+            } catch (http: HttpException) {
+                if (http.code() == 404) {
+                    updateApi.getRecentReleases()
+                        .firstOrNull { it.draft != true && it.prerelease != true && !it.tagName.isNullOrBlank() }
+                } else {
+                    throw http
+                }
+            } ?: return@withContext AppUpdateCheckResult.NoPublicRelease
 
+            val rawTag = release.tagName?.trim().orEmpty()
+            if (rawTag.isBlank()) return@withContext AppUpdateCheckResult.NoPublicRelease
+
+            val cleanVersion = normalizeVersionDisplay(rawTag)
             if (!isNewerVersion(installedVersion, rawTag)) {
-                return@withContext AppUpdateCheckResult.UpToDate
+                return@withContext AppUpdateCheckResult.UpToDate(cleanVersion)
             }
 
             val apkAsset = release.assets.orEmpty().firstOrNull { asset ->
@@ -56,7 +66,6 @@ class AppUpdateChecker(
             val safeUrl = WeatherSecurityValidator.validateExternalHttpsUrl(rawUrl)
                 ?: return@withContext AppUpdateCheckResult.Unavailable
 
-            val cleanVersion = normalizeVersionDisplay(rawTag)
             val cleanTitle = WeatherSecurityValidator.sanitizeFeedText(
                 release.name?.takeIf { it.isNotBlank() } ?: "Versão $cleanVersion",
                 80
@@ -75,8 +84,7 @@ class AppUpdateChecker(
                 )
             )
         } catch (http: HttpException) {
-            // 404 means the repository does not have any published release yet
-            if (http.code() == 404) AppUpdateCheckResult.UpToDate
+            if (http.code() == 404) AppUpdateCheckResult.NoPublicRelease
             else AppUpdateCheckResult.Unavailable
         } catch (_: Throwable) {
             AppUpdateCheckResult.Unavailable

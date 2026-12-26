@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.security.WeatherSecurityValidator
@@ -94,7 +95,10 @@ fun AlertsScreen(
             Text(
                 text = "Central de Avisos",
                 style = MaterialTheme.typography.displayMedium,
-                color = palette.textPrimary
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             TextButton(
                 onClick = onConfigureAlerts,
@@ -159,7 +163,10 @@ fun AlertsScreen(
                     }
                 }
             } else if (officialState.alerts.isNotEmpty()) {
-                items(officialState.alerts, key = { it.id }) { alert ->
+                itemsIndexed(
+                    officialState.alerts,
+                    key = { index, alert -> "official_${alert.id}_$index" }
+                ) { _, alert ->
                     OfficialAlertCard(
                         alert = alert,
                         palette = palette,
@@ -167,7 +174,11 @@ fun AlertsScreen(
                             val validated = WeatherSecurityValidator.validateExternalHttpsUrl(url)
                             if (validated != null) {
                                 runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(validated)))
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(validated)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -316,7 +327,10 @@ fun AlertsScreen(
                     }
                 }
             } else {
-                items(preventiveAlerts, key = { it.id }) { alert ->
+                itemsIndexed(
+                    preventiveAlerts,
+                    key = { index, alert -> "preventive_${alert.id}_$index" }
+                ) { _, alert ->
                     PreventiveAlertCard(alert = alert, palette = palette)
                 }
             }
@@ -437,13 +451,17 @@ fun AlertsScreen(
                                         val safeUrl = WeatherSecurityValidator.validateExternalHttpsUrl(channel.url)
                                         if (safeUrl != null) {
                                             runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                )
                                             }
                                         }
                                     },
                                     modifier = Modifier.testTag("solidarity_link_${channel.id}")
                                 ) {
-                                    Text("Abrir", color = palette.accent)
+                                    Text("Abrir", color = palette.accent, maxLines = 1, softWrap = false)
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -523,7 +541,7 @@ private fun OfficialAlertCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -535,13 +553,18 @@ private fun OfficialAlertCard(
                     Text(
                         text = "OFICIAL · ${alert.severity.label.uppercase()}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = alert.issuedAtLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -573,20 +596,25 @@ private fun OfficialAlertCard(
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Validade: ${alert.expiresAtLabel}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 alert.safeExternalUrl?.let { url ->
                     TextButton(onClick = { onOpenLink(url) }) {
                         Text(
                             text = "Fonte oficial",
                             style = MaterialTheme.typography.labelLarge,
-                            color = palette.accent
+                            color = palette.accent,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(

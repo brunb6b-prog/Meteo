@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -43,6 +44,7 @@ class LocationProvider(private val context: Context) {
 
     private val geoHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS)
@@ -139,6 +141,7 @@ class LocationProvider(private val context: Context) {
                             }
                         }
                         .addOnFailureListener {
+                            if (!cont.isActive) return@addOnFailureListener
                             client.lastLocation
                                 .addOnSuccessListener { last -> if (cont.isActive) cont.resume(last) }
                                 .addOnFailureListener { if (cont.isActive) cont.resume(null) }
@@ -195,8 +198,9 @@ class LocationProvider(private val context: Context) {
                 runCatching { manager.removeUpdates(listener) }
             }
 
-            val registered = runCatching {
-                providers.forEach { provider ->
+            var anyRegistered = false
+            providers.forEach { provider ->
+                val ok = runCatching {
                     manager.requestLocationUpdates(
                         provider,
                         0L,
@@ -204,11 +208,12 @@ class LocationProvider(private val context: Context) {
                         listener,
                         Looper.getMainLooper()
                     )
-                }
-                true
-            }.getOrDefault(false)
+                    true
+                }.getOrDefault(false)
+                if (ok) anyRegistered = true
+            }
 
-            if (!registered && cont.isActive) {
+            if (!anyRegistered && cont.isActive) {
                 cont.resume(getBestLastKnownFromManager())
             }
         }

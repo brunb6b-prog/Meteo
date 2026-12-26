@@ -42,10 +42,13 @@ object WeatherShareCardGenerator {
             val bitmap = renderCardBitmap(snapshot, tempUnit, palette)
             val shareDir = File(context.cacheDir, "shared").apply { mkdirs() }
             val imageFile = File(shareDir, "atmos_clima.png")
-            FileOutputStream(imageFile).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            try {
+                FileOutputStream(imageFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                }
+            } finally {
+                bitmap.recycle()
             }
-            bitmap.recycle()
 
             val uri = FileProvider.getUriForFile(
                 context,

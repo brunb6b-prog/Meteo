@@ -1,6 +1,7 @@
 package com.example.domain.model
 
 import java.util.Calendar
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
@@ -152,6 +153,7 @@ object AstronomicalAndLifestyle {
         val riseHour = (6 + hourShift) % 24
         val setHour = (18 + hourShift) % 24
         cal.set(Calendar.HOUR_OF_DAY, riseHour)
-        return String.format("%02d:30", riseHour) to String.format("%02d:15", setHour)
+        return String.format(Locale.ROOT, "%02d:30", riseHour) to
+            String.format(Locale.ROOT, "%02d:15", setHour)
     }
 }

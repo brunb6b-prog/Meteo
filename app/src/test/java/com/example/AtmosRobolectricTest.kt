@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -384,4 +385,130 @@ class AtmosRobolectricTest {
             WeatherSecurityValidator.validateExternalHttpsUrl("https://doacao-falsa-exemplo.com/pix") != null
         )
     }
+
+    @Test
+    fun `alerts screen scrolls to solidarity card even with duplicate official alert ids`() {
+        val duplicateOfficial = listOf(
+            OfficialAlert(
+                id = "inmet_dup",
+                title = "Tempestade",
+                description = "Aviso oficial 1.",
+                instruction = "Proteja-se.",
+                severity = AlertSeverity.HIGH,
+                originAgency = "INMET",
+                areaLabel = "SC",
+                issuedAtLabel = "2026-12-26 10:00",
+                expiresAtLabel = "2026-12-26 23:00",
+                safeExternalUrl = "https://alertas2.inmet.gov.br/"
+            ),
+            OfficialAlert(
+                id = "inmet_dup",
+                title = "Tempestade",
+                description = "Aviso oficial 2 duplicado.",
+                instruction = "Evite áreas de risco.",
+                severity = AlertSeverity.EXTREME,
+                originAgency = "INMET",
+                areaLabel = "SC",
+                issuedAtLabel = "2026-12-26 11:00",
+                expiresAtLabel = "2026-12-27 06:00",
+                safeExternalUrl = "https://alertas2.inmet.gov.br/"
+            )
+        )
+        val palette = AtmospherePalettes.resolve(WeatherCategory.THUNDERSTORM, isDay = true, temperatureC = 22.0)
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                AlertsScreen(
+                    locationTitle = "Florianópolis, SC",
+                    officialState = OfficialAlertsUiState(
+                        status = OfficialFeedStatus.LOADED,
+                        alerts = duplicateOfficial,
+                        sourceLabel = "Avisos oficiais",
+                        fetchedAtEpochMs = System.currentTimeMillis()
+                    ),
+                    preventiveAlerts = emptyList(),
+                    notificationsEnabled = false,
+                    palette = palette,
+                    onConfigureAlerts = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(
+            androidx.compose.ui.test.hasScrollToNodeAction()
+        ).performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("brazil_solidarity_card")
+        )
+        composeTestRule.onNodeWithTag("brazil_solidarity_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `forecast daily list handles flat equal temperatures without coerceIn crash`() {
+        val flatDaily = listOf(
+            com.example.domain.model.DailyForecastPoint(
+                isoDate = "2026-12-26",
+                dayLabel = "Hoje",
+                shortDate = "26/12",
+                weatherCode = 0,
+                tempMaxC = 25.0,
+                tempMinC = 25.0,
+                feelsLikeMaxC = 25.0,
+                sunriseIso = "2026-12-26T05:30",
+                sunsetIso = "2026-12-26T18:50",
+                sunriseLabel = "05:30",
+                sunsetLabel = "18:50",
+                uvIndexMax = 8.0,
+                precipitationSumMm = 0.0,
+                precipitationProbabilityMax = 0,
+                windSpeedMaxKmh = 10.0,
+                windGustsMaxKmh = 16.0
+            ),
+            com.example.domain.model.DailyForecastPoint(
+                isoDate = "2026-12-26",
+                dayLabel = "Amanhã",
+                shortDate = "27/12",
+                weatherCode = 1,
+                tempMaxC = 25.0,
+                tempMinC = 25.0,
+                feelsLikeMaxC = 25.0,
+                sunriseIso = "2026-12-27T05:30",
+                sunsetIso = "2026-12-27T18:50",
+                sunriseLabel = "05:30",
+                sunsetLabel = "18:50",
+                uvIndexMax = 7.0,
+                precipitationSumMm = 0.0,
+                precipitationProbabilityMax = 5,
+                windSpeedMaxKmh = 12.0,
+                windGustsMaxKmh = 18.0
+            )
+        )
+        val snapshot = sampleSnapshot().copy(daily = flatDaily)
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                com.example.ui.screens.ForecastScreen(
+                    uiState = ForecastUiState.Success(snapshot),
+                    preferences = UserPreferences(),
+                    palette = palette
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(
+            androidx.compose.ui.test.hasScrollToNodeAction()
+        ).performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("mode_list")
+        )
+        composeTestRule.onNodeWithTag("mode_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mode_list").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(
+            androidx.compose.ui.test.hasScrollToNodeAction()
+        ).performScrollToNode(
+            androidx.compose.ui.test.hasText("Amanhã")
+        )
+        composeTestRule.onNodeWithText("Amanhã").assertIsDisplayed()
+    }
 }
+

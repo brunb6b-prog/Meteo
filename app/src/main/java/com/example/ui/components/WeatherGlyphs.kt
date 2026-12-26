@@ -145,7 +145,7 @@ fun AqiRingGauge(
     modifier: Modifier = Modifier
 ) {
     val fraction by animateFloatAsState(
-        targetValue = (aqiValue.toFloat() / maxAqi.toFloat()).coerceIn(0.06f, 1f),
+        targetValue = (aqiValue.toFloat() / maxAqi.coerceAtLeast(1).toFloat()).coerceIn(0.06f, 1f),
         animationSpec = tween(700),
         label = "aqiRing"
     )
@@ -216,7 +216,7 @@ fun SunHorizonProgressBar(
             brush = Brush.horizontalGradient(
                 colors = listOf(accentColor.copy(alpha = 0.45f), accentColor),
                 startX = pad,
-                endX = dotX
+                endX = dotX.coerceAtLeast(pad + 1f)
             ),
             start = Offset(pad, cy),
             end = Offset(dotX, cy),

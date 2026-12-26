@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -166,7 +166,10 @@ fun CitiesScreen(
                         }
                     }
                 }
-                items(searchState.results, key = { it.id }) { city ->
+                itemsIndexed(
+                    searchState.results,
+                    key = { index, city -> "search_${city.id}_$index" }
+                ) { _, city ->
                     LiquidGlassCard(
                         palette = palette,
                         shape = RoundedCornerShape(18.dp),
@@ -284,7 +287,10 @@ fun CitiesScreen(
                 )
             }
 
-            items(savedCities, key = { it.location.id }) { summary ->
+            itemsIndexed(
+                savedCities,
+                key = { index, summary -> "saved_${summary.location.id}_$index" }
+            ) { _, summary ->
                 val isSelected = summary.location.id == activeLocationId
                 LiquidGlassCard(
                     palette = palette,
@@ -417,7 +423,10 @@ fun CitiesScreen(
                 val savedIds = savedCities.map { it.location.id }.toSet()
                 val suggestions = DefaultLocations.SuggestedCities.filter { it.id !in savedIds }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(suggestions, key = { it.id }) { city ->
+                    itemsIndexed(
+                        suggestions,
+                        key = { index, city -> "suggest_${city.id}_$index" }
+                    ) { _, city ->
                         LiquidGlassCard(
                             palette = palette,
                             shape = CircleShape,

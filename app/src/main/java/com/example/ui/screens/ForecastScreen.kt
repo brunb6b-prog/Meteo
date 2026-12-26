@@ -173,7 +173,11 @@ fun ForecastScreen(
                     radarUrl = radarSafeUrl,
                     onOpenExternalRadar = { safeUrl ->
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            )
                         }
                     }
                 )
@@ -228,7 +232,10 @@ fun ForecastScreen(
                     }
                 }
             } else {
-                itemsIndexed(snapshot.daily, key = { _, d -> d.isoDate }) { index, day ->
+                itemsIndexed(
+                    snapshot.daily,
+                    key = { index, d -> "${d.isoDate}_$index" }
+                ) { index, day ->
                     DailyForecastRowCard(
                         day = day,
                         weekMin = weekMin,
@@ -541,7 +548,8 @@ private fun InteractiveTemperatureCurveCard(
     val minT = hourly.minOf { it.temperatureC }
     val maxT = hourly.maxOf { it.temperatureC }
     val range = (maxT - minT).coerceAtLeast(1.0)
-    val selected = hourly.getOrNull(selectedIdx) ?: hourly.first()
+    val safeSelectedIdx = selectedIdx.coerceIn(0, hourly.lastIndex)
+    val selected = hourly[safeSelectedIdx]
 
     LiquidGlassCard(
         palette = palette,
@@ -652,7 +660,7 @@ private fun InteractiveTemperatureCurveCard(
                     )
                 }
 
-                val selX = selectedIdx * stepX
+                val selX = safeSelectedIdx * stepX
                 val selY = padY + (1f - ((selected.temperatureC - minT) / range).toFloat()) * usableH
                 if (reveal > 0.2f) {
                     drawLine(
@@ -678,7 +686,7 @@ private fun InteractiveTemperatureCurveCard(
                         Text(
                             text = point.hourLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (idx == selectedIdx) palette.textPrimary else palette.textMuted
+                            color = if (idx == safeSelectedIdx) palette.textPrimary else palette.textMuted
                         )
                     }
                 }
@@ -840,7 +848,7 @@ private fun DailyForecastRowCard(
     onToggle: () -> Unit
 ) {
     val span = (weekMax - weekMin).coerceAtLeast(1.0)
-    val startFrac = ((day.tempMinC - weekMin) / span).toFloat().coerceIn(0f, 1f)
+    val startFrac = ((day.tempMinC - weekMin) / span).toFloat().coerceIn(0f, 0.92f)
     val endFrac = ((day.tempMaxC - weekMin) / span).toFloat().coerceIn(startFrac + 0.08f, 1f)
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
@@ -917,14 +925,17 @@ private fun DailyForecastRowCard(
                     Canvas(modifier = Modifier.fillMaxWidth().height(6.dp)) {
                         val barStart = startFrac * size.width
                         val barEnd = endFrac * size.width
+                        val barWidth = (barEnd - barStart).coerceAtLeast(8.dp.toPx()).coerceAtMost(size.width)
+                        val clampedStart = barStart.coerceAtMost((size.width - barWidth).coerceAtLeast(0f))
+                        val clampedEnd = (clampedStart + barWidth).coerceAtLeast(clampedStart + 1f)
                         drawRoundRect(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(Color(0xFF7CB7E8), Color(0xFFEBC37D)),
-                                startX = barStart,
-                                endX = barEnd
+                                startX = clampedStart,
+                                endX = clampedEnd
                             ),
-                            topLeft = Offset(barStart, 0f),
-                            size = Size((barEnd - barStart).coerceAtLeast(8.dp.toPx()), size.height),
+                            topLeft = Offset(clampedStart, 0f),
+                            size = Size(barWidth, size.height),
                             cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                         )
                     }

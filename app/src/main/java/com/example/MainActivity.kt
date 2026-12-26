@@ -231,7 +231,9 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                             android.content.Intent(
                                 android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse(safeUrl)
-                            )
+                            ).apply {
+                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
                         )
                     }
                 }
