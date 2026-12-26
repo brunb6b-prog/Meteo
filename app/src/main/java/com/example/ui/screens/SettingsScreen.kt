@@ -70,9 +70,9 @@ fun SettingsScreen(
     onPressureUnitChange: (PressureUnit) -> Unit,
     onVisibilityUnitChange: (VisibilityUnit) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
+    onCompactTodayLayoutChange: (Boolean) -> Unit = {},
     onAlertThresholdsChange: (AlertThresholds) -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onSendTestNotification: () -> Unit,
     onOpenAbout: () -> Unit,
     onClearCache: () -> Unit,
     modifier: Modifier = Modifier
@@ -250,22 +250,6 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = onSendTestNotification,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White.copy(alpha = 0.16f),
-                                contentColor = palette.textPrimary
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("test_notification_button")
-                        ) {
-                            Text(
-                                text = "Testar notificação",
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = stringResource(R.string.preventive_disclaimer),
                             style = MaterialTheme.typography.labelSmall,
@@ -358,10 +342,19 @@ fun SettingsScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SectionHeaderRow(
                             icon = Icons.Rounded.Speed,
-                            title = "Animações e bateria",
+                            title = "Aparência e bateria",
                             palette = palette
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = "Tela Hoje mais enxuta",
+                            subtitle = "Oculta fase da lua e dicas extras para um visual mais leve.",
+                            checked = preferences.compactTodayLayout,
+                            palette = palette,
+                            testTag = "compact_today_switch",
+                            onCheckedChange = onCompactTodayLayoutChange
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         SettingSwitchRow(
                             title = "Reduzir animações",
                             subtitle = if (systemMotionConstrained) {

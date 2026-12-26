@@ -128,7 +128,7 @@ fun ForecastScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Aguardando leitura do tempo para exibir a tendência de 7 dias.",
+                    text = "Escolha uma cidade para ver a previsão dos próximos 7 dias.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = palette.textSecondary
                 )

@@ -24,6 +24,7 @@ import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherLocation
 import com.example.domain.model.WindUnit
 import com.example.notifications.AtmosNotifier
+import com.example.widget.AtmosWeatherWidget
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -292,7 +293,15 @@ class AtmosViewModel(
     }
 
     fun setTemperatureUnit(unit: TemperatureUnit) {
-        viewModelScope.launch { preferencesStore.setTemperatureUnit(unit) }
+        viewModelScope.launch {
+            preferencesStore.setTemperatureUnit(unit)
+            val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
+            if (snap != null) {
+                runCatching {
+                    AtmosWeatherWidget.saveSnapshotAndRefresh(getApplication(), snap, unit)
+                }
+            }
+        }
     }
 
     fun setWindUnit(unit: WindUnit) {
@@ -311,6 +320,14 @@ class AtmosViewModel(
         viewModelScope.launch { preferencesStore.setReducedMotion(enabled) }
     }
 
+    fun setCompactTodayLayout(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCompactTodayLayout(enabled) }
+    }
+
+    fun showStatusMessage(message: String) {
+        _statusBanner.value = message
+    }
+
     fun updateAlertThresholds(thresholds: AlertThresholds) {
         viewModelScope.launch {
             preferencesStore.updateAlertThresholds(thresholds)
@@ -322,21 +339,6 @@ class AtmosViewModel(
                     enabled = thresholds.ongoingLiveEnabled
                 )
             }
-        }
-    }
-
-    fun sendTestNotification() {
-        val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
-        val cityName = _activeLocation.value?.name ?: "Sua cidade"
-        val sent = notifier.sendTestNotification(
-            locationName = cityName,
-            snapshot = snap,
-            tempUnit = preferences.value.temperatureUnit
-        )
-        _statusBanner.value = if (sent) {
-            "Notificação enviada com o clima de $cityName."
-        } else {
-            "Autorize as notificações do aparelho para receber avisos do clima."
         }
     }
 
@@ -388,6 +390,13 @@ class AtmosViewModel(
                         tempUnit = preferences.value.temperatureUnit,
                         enabled = preferences.value.alertThresholds.ongoingLiveEnabled
                     )
+                    runCatching {
+                        AtmosWeatherWidget.saveSnapshotAndRefresh(
+                            getApplication(),
+                            result.snapshot,
+                            preferences.value.temperatureUnit
+                        )
+                    }
                     maybeDispatchPreventiveNotification(result.snapshot)
                 }
                 .onFailure { error ->

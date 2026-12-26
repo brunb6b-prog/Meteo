@@ -21,6 +21,7 @@ interface OpenMeteoForecastApi {
         @Query("daily") daily: String =
             "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max",
         @Query("timezone") timezone: String = "auto",
+        @Query("past_days") pastDays: Int = 1,
         @Query("forecast_days") forecastDays: Int = 7,
         @Query("forecast_hours") forecastHours: Int = 48
     ): OpenMeteoForecastResponse

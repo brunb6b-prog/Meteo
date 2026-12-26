@@ -98,7 +98,7 @@ fun CitiesScreen(
             onValueChange = onSearchQueryChange,
             placeholder = {
                 Text(
-                    text = "Buscar cidade sem precisar de GPS…",
+                    text = "Buscar cidade ou bairro…",
                     color = palette.textMuted
                 )
             },

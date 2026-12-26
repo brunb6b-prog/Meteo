@@ -26,7 +26,10 @@ import com.example.data.repository.AppUpdateInfo
 import com.example.ui.OfficialAlertsUiState
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AtmospherePalettes
+import com.example.ui.components.TodaySkeletonLoading
+import com.example.ui.components.YesterdayComparisonPill
 import com.example.ui.screens.AlertsScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayScreen
 import com.example.ui.theme.AtmosTheme
 import kotlinx.coroutines.runBlocking
@@ -277,5 +280,59 @@ class AtmosRobolectricTest {
         composeTestRule.onNodeWithTag("dismiss_update_button").assertIsDisplayed()
         composeTestRule.onNodeWithText("Nova versão disponível").assertIsDisplayed()
         composeTestRule.onNodeWithText("Melhorias de fluidez e localização.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `yesterday comparison pill and skeleton render cleanly`() {
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+        composeTestRule.setContent {
+            AtmosTheme {
+                androidx.compose.foundation.layout.Column {
+                    YesterdayComparisonPill(
+                        todayMaxC = 29.0,
+                        yesterdayMaxC = 26.0,
+                        unit = com.example.domain.model.TemperatureUnit.CELSIUS,
+                        palette = palette
+                    )
+                    TodaySkeletonLoading(reducedMotion = true)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("yesterday_comparison_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithText("3° mais quente que ontem").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("today_loading_skeleton").assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings screen hides test notification button and shows compact toggle`() {
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+        composeTestRule.setContent {
+            AtmosTheme {
+                SettingsScreen(
+                    preferences = UserPreferences(),
+                    palette = palette,
+                    onBack = {},
+                    onTemperatureUnitChange = {},
+                    onWindUnitChange = {},
+                    onPressureUnitChange = {},
+                    onVisibilityUnitChange = {},
+                    onReducedMotionChange = {},
+                    onCompactTodayLayoutChange = {},
+                    onAlertThresholdsChange = {},
+                    onRequestNotificationPermission = {},
+                    onOpenAbout = {},
+                    onClearCache = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Testar notificação").assertDoesNotExist()
+        composeTestRule.onNode(
+            androidx.compose.ui.test.hasScrollToNodeAction()
+        ).performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("compact_today_switch")
+        )
+        composeTestRule.onNodeWithTag("compact_today_switch").assertIsDisplayed()
     }
 }

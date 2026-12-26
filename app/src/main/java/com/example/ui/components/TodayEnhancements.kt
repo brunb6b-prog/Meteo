@@ -1,0 +1,252 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.domain.model.CitySummary
+import com.example.domain.model.TemperatureUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+@Composable
+fun CityPagerDots(
+    savedCities: List<CitySummary>,
+    activeLocationId: String?,
+    palette: AtmosphericPalette,
+    onSelectCity: (CitySummary) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (savedCities.size <= 1) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .testTag("city_pager_dots"),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        savedCities.take(8).forEach { city ->
+            val isActive = city.location.id == activeLocationId
+            val width by animateDpAsState(
+                targetValue = if (isActive) 18.dp else 6.dp,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+                label = "dotWidth"
+            )
+            val color by animateColorAsState(
+                targetValue = if (isActive) palette.accent else Color.White.copy(alpha = 0.30f),
+                animationSpec = tween(220),
+                label = "dotColor"
+            )
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clickable { onSelectCity(city) }
+                    .padding(horizontal = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(6.dp)
+                        .width(width)
+                        .clip(CircleShape)
+                        .background(color)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun YesterdayComparisonPill(
+    todayMaxC: Double,
+    yesterdayMaxC: Double,
+    unit: TemperatureUnit,
+    palette: AtmosphericPalette,
+    modifier: Modifier = Modifier
+) {
+    val diffC = todayMaxC - yesterdayMaxC
+    val diffValue = if (unit == TemperatureUnit.FAHRENHEIT) (diffC * 9.0 / 5.0).roundToInt() else diffC.roundToInt()
+    val unitSuffix = if (unit == TemperatureUnit.FAHRENHEIT) "°F" else "°"
+
+    val (icon, label, tint) = when {
+        diffValue >= 1 -> Triple(
+            Icons.Rounded.ArrowUpward,
+            "$diffValue$unitSuffix mais quente que ontem",
+            Color(0xFFFFB97A)
+        )
+        diffValue <= -1 -> Triple(
+            Icons.Rounded.ArrowDownward,
+            "${abs(diffValue)}$unitSuffix mais fresco que ontem",
+            palette.accent
+        )
+        else -> Triple(
+            Icons.Rounded.Remove,
+            "Máxima igual à de ontem",
+            palette.textSecondary
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .testTag("yesterday_comparison_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = palette.textSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+fun TodaySkeletonLoading(
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "todayShimmer")
+    val shimmerOffset by if (!reducedMotion) {
+        transition.animateFloat(
+            initialValue = -300f,
+            targetValue = 900f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1250, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "shimmerX"
+        )
+    } else {
+        transition.animateFloat(
+            initialValue = 200f,
+            targetValue = 200f,
+            animationSpec = infiniteRepeatable(tween(2000)),
+            label = "staticShimmer"
+        )
+    }
+
+    val brush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.06f),
+            Color.White.copy(alpha = 0.14f),
+            Color.White.copy(alpha = 0.06f)
+        ),
+        start = Offset(shimmerOffset - 220f, 0f),
+        end = Offset(shimmerOffset + 220f, 160f)
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 34.dp)
+            .testTag("today_loading_skeleton"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        ShimmerBlock(width = 120.dp, height = 18.dp, brush = brush)
+        Spacer(modifier = Modifier.height(14.dp))
+        ShimmerBlock(width = 164.dp, height = 82.dp, brush = brush, cornerRadius = 28.dp)
+        Spacer(modifier = Modifier.height(14.dp))
+        ShimmerBlock(width = 210.dp, height = 16.dp, brush = brush)
+        Spacer(modifier = Modifier.height(12.dp))
+        ShimmerBlock(width = 260.dp, height = 28.dp, brush = brush, cornerRadius = 14.dp)
+
+        Spacer(modifier = Modifier.height(34.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(128.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(brush)
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(124.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(brush)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(124.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(brush)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShimmerBlock(
+    width: Dp,
+    height: Dp,
+    brush: Brush,
+    cornerRadius: Dp = 10.dp
+) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .height(height)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(brush)
+    )
+}

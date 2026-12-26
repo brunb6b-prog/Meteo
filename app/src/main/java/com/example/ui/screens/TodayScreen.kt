@@ -40,7 +40,9 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PestControl
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -49,10 +51,12 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -92,21 +97,27 @@ import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherCodeMapper
 import com.example.domain.model.WeatherSnapshot
 import com.example.domain.model.WindUnit
+import com.example.domain.model.CitySummary
+import com.example.domain.model.WeatherLocation
 import com.example.ui.components.AqiRingGauge
 import com.example.ui.components.AtmosLogoMark
 import com.example.ui.components.AtmosphericPalette
+import com.example.ui.components.CityPagerDots
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.MoonPhaseGlyph
 import com.example.ui.components.RollingMetricText
 import com.example.ui.components.SunHorizonProgressBar
+import com.example.ui.components.TodaySkeletonLoading
 import com.example.ui.components.WeatherGlyph
 import com.example.ui.components.WindCompassDial
+import com.example.ui.components.YesterdayComparisonPill
 import com.example.ui.components.isMotionConstrained
 import com.example.ui.theme.AtmosAlertAmber
 import com.example.ui.theme.AtmosAlertCoral
 import com.example.ui.theme.AtmosSafeMint
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     uiState: ForecastUiState,
@@ -119,7 +130,10 @@ fun TodayScreen(
     onOpenAlerts: () -> Unit,
     onOpenForecast: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    savedCities: List<CitySummary> = emptyList(),
+    onSelectLocation: (WeatherLocation) -> Unit = {},
+    onShareWeather: (WeatherSnapshot) -> Unit = {}
 ) {
     val context = LocalContext.current
     val motionAllowed = remember(preferences.reducedMotion, context) {
@@ -138,35 +152,17 @@ fun TodayScreen(
                     cityTitle = "Carregando…",
                     isFromGps = false,
                     isRefreshing = true,
+                    canShare = false,
                     reducedMotion = preferences.reducedMotion,
                     palette = palette,
                     onCityClick = onOpenCities,
+                    onShareClick = {},
                     onRefreshClick = onRefresh,
                     onSettingsClick = onOpenSettings
                 )
-                Spacer(modifier = Modifier.height(72.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    AtmosLogoMark(
-                        size = 54.dp,
-                        primaryColor = palette.textPrimary,
-                        secondaryColor = palette.accent
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-                    CircularProgressIndicator(
-                        color = palette.accent,
-                        strokeWidth = 2.2.dp,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Atualizando previsão…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary
-                    )
-                }
+                TodaySkeletonLoading(
+                    reducedMotion = !motionAllowed
+                )
             }
 
             is ForecastUiState.Error -> {
@@ -174,9 +170,11 @@ fun TodayScreen(
                     cityTitle = "ATMOS",
                     isFromGps = false,
                     isRefreshing = false,
+                    canShare = false,
                     reducedMotion = preferences.reducedMotion,
                     palette = palette,
                     onCityClick = onOpenCities,
+                    onShareClick = {},
                     onRefreshClick = onRefresh,
                     onSettingsClick = onOpenSettings
                 )
@@ -267,21 +265,34 @@ fun TodayScreen(
                     cityTitle = snapshot.location.name,
                     isFromGps = snapshot.location.isFromGps,
                     isRefreshing = uiState.isRefreshing,
+                    canShare = true,
                     reducedMotion = preferences.reducedMotion,
                     palette = palette,
                     onCityClick = onOpenCities,
+                    onShareClick = { onShareWeather(snapshot) },
                     onRefreshClick = onRefresh,
                     onSettingsClick = onOpenSettings
                 )
 
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 122.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.testTag("today_list")
+                CityPagerDots(
+                    savedCities = savedCities,
+                    activeLocationId = snapshot.location.id,
+                    palette = palette,
+                    onSelectCity = { onSelectLocation(it.location) }
+                )
+
+                PullToRefreshBox(
+                    isRefreshing = uiState.isRefreshing,
+                    onRefresh = onRefresh
                 ) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 122.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.testTag("today_list")
+                    ) {
                     item(key = "freshness") {
-                        AnimatedVisibility(visible = uiState.offlineNotice != null) {
+                        androidx.compose.animation.AnimatedVisibility(visible = uiState.offlineNotice != null) {
                             LiquidGlassCard(
                                 palette = palette,
                                 shape = RoundedCornerShape(18.dp),
@@ -311,20 +322,40 @@ fun TodayScreen(
                         }
                     }
 
-                    // Open-air sculptural centered Hero (draw-phase parallax only)
+                    // Open-air sculptural centered Hero (draw-phase parallax + horizontal city swipe)
                     item(key = "hero") {
                         Box(
-                            modifier = Modifier.graphicsLayer {
-                                if (motionAllowed) {
-                                    val fraction = if (listState.firstVisibleItemIndex > 0) 1f
-                                    else (listState.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
-                                    val s = 1f - fraction * 0.08f
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = 1f - fraction * 0.58f
-                                    translationY = fraction * 44f
+                            modifier = Modifier
+                                .pointerInput(savedCities, snapshot.location.id) {
+                                    if (savedCities.size <= 1) return@pointerInput
+                                    var totalDrag = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDrag = 0f },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            totalDrag += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            val idx = savedCities.indexOfFirst { it.location.id == snapshot.location.id }
+                                            if (idx < 0) return@detectHorizontalDragGestures
+                                            if (totalDrag < -110f && idx < savedCities.lastIndex) {
+                                                onSelectLocation(savedCities[idx + 1].location)
+                                            } else if (totalDrag > 110f && idx > 0) {
+                                                onSelectLocation(savedCities[idx - 1].location)
+                                            }
+                                        }
+                                    )
                                 }
-                            }
+                                .graphicsLayer {
+                                    if (motionAllowed) {
+                                        val fraction = if (listState.firstVisibleItemIndex > 0) 1f
+                                        else (listState.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
+                                        val s = 1f - fraction * 0.08f
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = 1f - fraction * 0.58f
+                                        translationY = fraction * 44f
+                                    }
+                                }
                         ) {
                             EditorialHeroBlock(
                                 snapshot = snapshot,
@@ -465,23 +496,26 @@ fun TodayScreen(
                         }
                     }
 
-                    item(key = "moon_phase") {
-                        MoonPhaseCard(
-                            phaseFraction = moonPhase.phaseFraction,
-                            phaseName = moonPhase.phaseName,
-                            illuminationPercent = moonPhase.illuminationPercent,
-                            summary = moonPhase.summary,
-                            reducedMotion = preferences.reducedMotion,
-                            palette = palette
-                        )
-                    }
+                    if (!preferences.compactTodayLayout) {
+                        item(key = "moon_phase") {
+                            MoonPhaseCard(
+                                phaseFraction = moonPhase.phaseFraction,
+                                phaseName = moonPhase.phaseName,
+                                illuminationPercent = moonPhase.illuminationPercent,
+                                summary = moonPhase.summary,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette
+                            )
+                        }
 
-                    item(key = "lifestyle_tips") {
-                        LifestyleTipsSection(
-                            tips = lifestyleTips,
-                            reducedMotion = preferences.reducedMotion,
-                            palette = palette
-                        )
+                        item(key = "lifestyle_tips") {
+                            LifestyleTipsSection(
+                                tips = lifestyleTips,
+                                reducedMotion = preferences.reducedMotion,
+                                palette = palette
+                            )
+                        }
+                    }
                     }
                 }
             }
@@ -494,16 +528,18 @@ private fun TodayTopBar(
     cityTitle: String,
     isFromGps: Boolean,
     isRefreshing: Boolean,
+    canShare: Boolean,
     reducedMotion: Boolean,
     palette: AtmosphericPalette,
     onCityClick: () -> Unit,
+    onShareClick: () -> Unit,
     onRefreshClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 6.dp),
+            .padding(top = 10.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -546,8 +582,21 @@ private fun TodayTopBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
+            if (canShare) {
+                IconButton(
+                    onClick = onShareClick,
+                    modifier = Modifier.testTag("share_weather_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = stringResource(R.string.cd_share_weather),
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             IconButton(
                 onClick = onRefreshClick,
                 enabled = !isRefreshing,
@@ -673,6 +722,17 @@ private fun EditorialHeroBlock(
                 .widthIn(max = 360.dp)
                 .testTag("hero_human_summary")
         )
+
+        val yesterdayMax = snapshot.yesterdayTempMaxC
+        if (today != null && yesterdayMax != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            YesterdayComparisonPill(
+                todayMaxC = today.tempMaxC,
+                yesterdayMaxC = yesterdayMax,
+                unit = tempUnit,
+                palette = palette
+            )
+        }
 
         if (snapshot.isFromCache) {
             Spacer(modifier = Modifier.height(8.dp))

@@ -483,7 +483,17 @@ class WeatherRepository(
 
         val dailyDto = response.daily
         val dailyDates = dailyDto?.time.orEmpty()
-        val daily = dailyDates.take(7).mapIndexedNotNull { idx, dateIso ->
+        val currentDatePrefix = currentDto.time?.take(10)
+        val todayIndex = if (currentDatePrefix != null) {
+            dailyDates.indexOfFirst { it.startsWith(currentDatePrefix) }.takeIf { it >= 0 } ?: 0
+        } else 0
+        val yesterdayTempMaxC = if (todayIndex > 0) {
+            dailyDto?.temperature2mMax?.getOrNull(todayIndex - 1)
+                ?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) }
+        } else null
+
+        val daily = dailyDates.drop(todayIndex).take(7).mapIndexedNotNull { offset, dateIso ->
+            val idx = todayIndex + offset
             val maxT = dailyDto?.temperature2mMax?.getOrNull(idx) ?: return@mapIndexedNotNull null
             val minT = dailyDto.temperature2mMin?.getOrNull(idx) ?: return@mapIndexedNotNull null
             if (!WeatherSecurityValidator.isPlausibleTemperatureC(maxT) ||
@@ -494,7 +504,7 @@ class WeatherRepository(
             val sunsetIso = dailyDto.sunset?.getOrNull(idx).orEmpty()
             DailyForecastPoint(
                 isoDate = dateIso,
-                dayLabel = formatDayLabel(dateIso, idx),
+                dayLabel = formatDayLabel(dateIso, offset),
                 shortDate = formatShortDate(dateIso),
                 weatherCode = dailyDto.weatherCode?.getOrNull(idx) ?: 0,
                 tempMaxC = maxT,
@@ -542,7 +552,8 @@ class WeatherRepository(
             airQuality = airQuality,
             fetchedAtEpochMs = System.currentTimeMillis(),
             sourceName = "Open-Meteo",
-            isFromCache = false
+            isFromCache = false,
+            yesterdayTempMaxC = yesterdayTempMaxC
         )
     }
 

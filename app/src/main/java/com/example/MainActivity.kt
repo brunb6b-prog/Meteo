@@ -59,7 +59,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,6 +138,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         }
     }
 
+    val scope = rememberCoroutineScope()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -143,7 +146,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
             viewModel.updateAlertThresholds(
                 preferences.alertThresholds.copy(notificationsEnabled = true)
             )
-            viewModel.sendTestNotification()
+            viewModel.showStatusMessage("Notificações ativadas.")
         } else {
             viewModel.updateAlertThresholds(
                 preferences.alertThresholds.copy(notificationsEnabled = false)
@@ -327,6 +330,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                     onPressureUnitChange = viewModel::setPressureUnit,
                                     onVisibilityUnitChange = viewModel::setVisibilityUnit,
                                     onReducedMotionChange = viewModel::setReducedMotion,
+                                    onCompactTodayLayoutChange = viewModel::setCompactTodayLayout,
                                     onAlertThresholdsChange = viewModel::updateAlertThresholds,
                                     onRequestNotificationPermission = {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -339,18 +343,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                             viewModel.updateAlertThresholds(
                                                 preferences.alertThresholds.copy(notificationsEnabled = true)
                                             )
-                                            viewModel.sendTestNotification()
-                                        }
-                                    },
-                                    onSendTestNotification = {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                            !viewModel.hasNotificationPermission()
-                                        ) {
-                                            notificationPermissionLauncher.launch(
-                                                Manifest.permission.POST_NOTIFICATIONS
-                                            )
-                                        } else {
-                                            viewModel.sendTestNotification()
+                                            viewModel.showStatusMessage("Notificações ativadas.")
                                         }
                                     },
                                     onOpenAbout = { showAbout = true },
@@ -370,7 +363,22 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                         onOpenCities = { currentTab = AtmosDestination.CITIES },
                                         onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
                                         onOpenForecast = { currentTab = AtmosDestination.FORECAST },
-                                        onOpenSettings = { showSettings = true }
+                                        onOpenSettings = { showSettings = true },
+                                        savedCities = savedCities,
+                                        onSelectLocation = { loc -> viewModel.selectLocation(loc) },
+                                        onShareWeather = { snap ->
+                                            scope.launch {
+                                                val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
+                                                    context = context,
+                                                    snapshot = snap,
+                                                    tempUnit = preferences.temperatureUnit,
+                                                    palette = palette
+                                                )
+                                                if (!ok) {
+                                                    viewModel.showStatusMessage("Não foi possível compartilhar agora.")
+                                                }
+                                            }
+                                        }
                                     )
                                     AtmosDestination.FORECAST -> ForecastScreen(
                                         uiState = forecastState,

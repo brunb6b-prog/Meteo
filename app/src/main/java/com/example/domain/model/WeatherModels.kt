@@ -149,7 +149,8 @@ data class WeatherSnapshot(
     val airQuality: AirQualityData?,
     val fetchedAtEpochMs: Long,
     val sourceName: String = "Open-Meteo",
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val yesterdayTempMaxC: Double? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -196,6 +197,7 @@ data class UserPreferences(
     val pressureUnit: PressureUnit = PressureUnit.HPA,
     val visibilityUnit: VisibilityUnit = VisibilityUnit.KM,
     val reducedMotion: Boolean = false,
+    val compactTodayLayout: Boolean = false,
     val alertThresholds: AlertThresholds = AlertThresholds(),
     val selectedLocationId: String? = null
 )

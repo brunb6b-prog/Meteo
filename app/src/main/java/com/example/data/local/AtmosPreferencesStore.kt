@@ -31,6 +31,7 @@ class AtmosPreferencesStore(private val context: Context) {
         val PRESSURE_UNIT = stringPreferencesKey("pressure_unit")
         val VISIBILITY_UNIT = stringPreferencesKey("visibility_unit")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val COMPACT_TODAY_LAYOUT = booleanPreferencesKey("compact_today_layout")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val DAILY_SUMMARY_ENABLED = booleanPreferencesKey("daily_summary_enabled")
         val WEEKLY_FORECAST_ENABLED = booleanPreferencesKey("weekly_forecast_enabled")
@@ -72,6 +73,7 @@ class AtmosPreferencesStore(private val context: Context) {
                 pressureUnit = pressureUnit,
                 visibilityUnit = visibilityUnit,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+                compactTodayLayout = prefs[Keys.COMPACT_TODAY_LAYOUT] ?: false,
                 alertThresholds = AlertThresholds(
                     notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
                     dailySummaryEnabled = prefs[Keys.DAILY_SUMMARY_ENABLED] ?: true,
@@ -106,6 +108,10 @@ class AtmosPreferencesStore(private val context: Context) {
 
     suspend fun setReducedMotion(enabled: Boolean) {
         context.atmosDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun setCompactTodayLayout(enabled: Boolean) {
+        context.atmosDataStore.edit { it[Keys.COMPACT_TODAY_LAYOUT] = enabled }
     }
 
     suspend fun setSelectedLocationId(id: String) {

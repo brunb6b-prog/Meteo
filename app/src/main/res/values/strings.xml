@@ -18,5 +18,7 @@
     <string name="cd_wind_direction">Direção do vento</string>
     <string name="cd_sun_arc">Trajetória do sol</string>
     <string name="cd_external_link">Abrir link oficial no navegador</string>
+    <string name="cd_share_weather">Compartilhar previsão</string>
+    <string name="widget_description">Mostra a temperatura, a condição e a chance de chuva da sua cidade.</string>
     <string name="preventive_disclaimer">Aviso preventivo local — não substitui comunicados oficiais de emergência.</string>
 </resources>
