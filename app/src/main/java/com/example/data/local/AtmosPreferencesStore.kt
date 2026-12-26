@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AlertThresholds
@@ -16,6 +18,7 @@ import com.example.domain.model.VisibilityUnit
 import com.example.domain.model.WindUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -32,10 +35,14 @@ class AtmosPreferencesStore(private val context: Context) {
         val VISIBILITY_UNIT = stringPreferencesKey("visibility_unit")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val COMPACT_TODAY_LAYOUT = booleanPreferencesKey("compact_today_layout")
+        val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
+        val TRANSLUCENT_WIDGETS = booleanPreferencesKey("translucent_widgets")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val DAILY_SUMMARY_ENABLED = booleanPreferencesKey("daily_summary_enabled")
+        val MORNING_SUMMARY_HOUR = intPreferencesKey("morning_summary_hour")
         val WEEKLY_FORECAST_ENABLED = booleanPreferencesKey("weekly_forecast_enabled")
         val ONGOING_LIVE_ENABLED = booleanPreferencesKey("ongoing_live_enabled")
+        val RAIN_SOON_ENABLED = booleanPreferencesKey("rain_soon_enabled")
         val RAIN_ENABLED = booleanPreferencesKey("rain_alert_enabled")
         val STORM_ENABLED = booleanPreferencesKey("storm_alert_enabled")
         val HEAT_UV_ENABLED = booleanPreferencesKey("heat_uv_alert_enabled")
@@ -43,6 +50,10 @@ class AtmosPreferencesStore(private val context: Context) {
         val RAIN_THRESHOLD_MM = floatPreferencesKey("rain_threshold_mm")
         val WIND_THRESHOLD_KMH = floatPreferencesKey("wind_threshold_kmh")
         val SELECTED_LOCATION_ID = stringPreferencesKey("selected_location_id")
+        val LAST_MORNING_SUMMARY_DATE = stringPreferencesKey("last_morning_summary_date")
+        val LAST_RAIN_SOON_NOTIFIED_MS = longPreferencesKey("last_rain_soon_notified_ms")
+        val LAST_PREVENTIVE_ALERT_KEY = stringPreferencesKey("last_preventive_alert_key")
+        val LAST_PREVENTIVE_NOTIFIED_MS = longPreferencesKey("last_preventive_notified_ms")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.atmosDataStore.data
@@ -74,11 +85,15 @@ class AtmosPreferencesStore(private val context: Context) {
                 visibilityUnit = visibilityUnit,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
                 compactTodayLayout = prefs[Keys.COMPACT_TODAY_LAYOUT] ?: false,
+                backgroundSyncEnabled = prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true,
+                translucentWidgets = prefs[Keys.TRANSLUCENT_WIDGETS] ?: true,
                 alertThresholds = AlertThresholds(
                     notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
                     dailySummaryEnabled = prefs[Keys.DAILY_SUMMARY_ENABLED] ?: true,
+                    morningSummaryHour = (prefs[Keys.MORNING_SUMMARY_HOUR] ?: 7).coerceIn(5, 11),
                     weeklyForecastEnabled = prefs[Keys.WEEKLY_FORECAST_ENABLED] ?: false,
                     ongoingLiveEnabled = prefs[Keys.ONGOING_LIVE_ENABLED] ?: false,
+                    rainSoonEnabled = prefs[Keys.RAIN_SOON_ENABLED] ?: true,
                     rainEnabled = prefs[Keys.RAIN_ENABLED] ?: true,
                     stormEnabled = prefs[Keys.STORM_ENABLED] ?: true,
                     heatUvEnabled = prefs[Keys.HEAT_UV_ENABLED] ?: true,
@@ -114,6 +129,14 @@ class AtmosPreferencesStore(private val context: Context) {
         context.atmosDataStore.edit { it[Keys.COMPACT_TODAY_LAYOUT] = enabled }
     }
 
+    suspend fun setBackgroundSyncEnabled(enabled: Boolean) {
+        context.atmosDataStore.edit { it[Keys.BACKGROUND_SYNC_ENABLED] = enabled }
+    }
+
+    suspend fun setTranslucentWidgets(enabled: Boolean) {
+        context.atmosDataStore.edit { it[Keys.TRANSLUCENT_WIDGETS] = enabled }
+    }
+
     suspend fun setSelectedLocationId(id: String) {
         context.atmosDataStore.edit { it[Keys.SELECTED_LOCATION_ID] = id }
     }
@@ -122,14 +145,48 @@ class AtmosPreferencesStore(private val context: Context) {
         context.atmosDataStore.edit {
             it[Keys.NOTIFICATIONS_ENABLED] = thresholds.notificationsEnabled
             it[Keys.DAILY_SUMMARY_ENABLED] = thresholds.dailySummaryEnabled
+            it[Keys.MORNING_SUMMARY_HOUR] = thresholds.morningSummaryHour.coerceIn(5, 11)
             it[Keys.WEEKLY_FORECAST_ENABLED] = thresholds.weeklyForecastEnabled
             it[Keys.ONGOING_LIVE_ENABLED] = thresholds.ongoingLiveEnabled
+            it[Keys.RAIN_SOON_ENABLED] = thresholds.rainSoonEnabled
             it[Keys.RAIN_ENABLED] = thresholds.rainEnabled
             it[Keys.STORM_ENABLED] = thresholds.stormEnabled
             it[Keys.HEAT_UV_ENABLED] = thresholds.heatUvEnabled
             it[Keys.WIND_ENABLED] = thresholds.windEnabled
             it[Keys.RAIN_THRESHOLD_MM] = thresholds.rainHourlyMmThreshold.coerceIn(4f, 30f)
             it[Keys.WIND_THRESHOLD_KMH] = thresholds.windGustKmhThreshold.coerceIn(30f, 100f)
+        }
+    }
+
+    suspend fun getLastMorningSummaryDate(): String {
+        return runCatching { context.atmosDataStore.data.first()[Keys.LAST_MORNING_SUMMARY_DATE].orEmpty() }
+            .getOrDefault("")
+    }
+
+    suspend fun markMorningSummarySent(dateIso: String) {
+        context.atmosDataStore.edit { it[Keys.LAST_MORNING_SUMMARY_DATE] = dateIso }
+    }
+
+    suspend fun getLastRainSoonNotifiedMs(): Long {
+        return runCatching { context.atmosDataStore.data.first()[Keys.LAST_RAIN_SOON_NOTIFIED_MS] ?: 0L }
+            .getOrDefault(0L)
+    }
+
+    suspend fun markRainSoonNotified(epochMs: Long) {
+        context.atmosDataStore.edit { it[Keys.LAST_RAIN_SOON_NOTIFIED_MS] = epochMs }
+    }
+
+    suspend fun getLastPreventiveNotification(): Pair<String, Long> {
+        return runCatching {
+            val data = context.atmosDataStore.data.first()
+            (data[Keys.LAST_PREVENTIVE_ALERT_KEY].orEmpty()) to (data[Keys.LAST_PREVENTIVE_NOTIFIED_MS] ?: 0L)
+        }.getOrDefault("" to 0L)
+    }
+
+    suspend fun markPreventiveNotified(key: String, epochMs: Long) {
+        context.atmosDataStore.edit {
+            it[Keys.LAST_PREVENTIVE_ALERT_KEY] = key
+            it[Keys.LAST_PREVENTIVE_NOTIFIED_MS] = epochMs
         }
     }
 }

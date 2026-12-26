@@ -510,5 +510,91 @@ class AtmosRobolectricTest {
         )
         composeTestRule.onNodeWithText("Amanhã").assertIsDisplayed()
     }
+
+    @Test
+    fun `rain soon evaluator triggers for upcoming rain and skips when already raining`() {
+        val dryNowRainSoon = sampleSnapshot().copy(
+            current = sampleSnapshot().current.copy(precipitationMm = 0.0, weatherCode = 2),
+            hourly = listOf(
+                HourlyForecastPoint("2026-12-26T15:00", "Agora", 26.0, 27.0, 15, 0.0, 2, 10.0, 15.0, 4.0, true),
+                HourlyForecastPoint("2026-12-26T16:00", "16:00", 24.0, 25.0, 75, 2.4, 63, 14.0, 24.0, 2.0, true)
+            )
+        )
+        val notice = com.example.domain.model.RainSoonEvaluator.evaluate(dryNowRainSoon)
+        assertTrue(notice != null)
+        assertEquals("16:00", notice?.hourLabel)
+        assertFalse(notice?.isStorm == true)
+
+        val alreadyRaining = dryNowRainSoon.copy(
+            current = dryNowRainSoon.current.copy(precipitationMm = 3.2, weatherCode = 63)
+        )
+        assertTrue(com.example.domain.model.RainSoonEvaluator.evaluate(alreadyRaining) == null)
+    }
+
+    @Test
+    fun `morning summary delay targets today before hour and tomorrow after hour`() {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 26, 6, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val oneHour = 60L * 60L * 1000L
+        val delaySameDay = com.example.workers.WeatherSyncScheduler.computeDelayUntilNextHourMs(7, cal.timeInMillis)
+        assertEquals(oneHour, delaySameDay)
+
+        val delayNextDay = com.example.workers.WeatherSyncScheduler.computeDelayUntilNextHourMs(5, cal.timeInMillis)
+        assertEquals(23L * oneHour, delayNextDay)
+    }
+
+    @Test
+    fun `weather badge renderer renders crisp bitmaps for widget and notifications`() {
+        listOf(0, 2, 51, 65, 95, 71).forEach { code ->
+            val bmp = com.example.notifications.WeatherBadgeRenderer.render(
+                weatherCode = code,
+                isDay = code != 0,
+                sizePx = 96,
+                withBackdrop = false
+            )
+            assertEquals(96, bmp.width)
+            assertEquals(96, bmp.height)
+            bmp.recycle()
+        }
+    }
+
+    @Test
+    fun `settings screen shows rain soon, morning hour, background sync, and translucent widget controls`() {
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+        composeTestRule.setContent {
+            AtmosTheme {
+                SettingsScreen(
+                    preferences = UserPreferences(),
+                    palette = palette,
+                    onBack = {},
+                    onTemperatureUnitChange = {},
+                    onWindUnitChange = {},
+                    onPressureUnitChange = {},
+                    onVisibilityUnitChange = {},
+                    onReducedMotionChange = {},
+                    onCompactTodayLayoutChange = {},
+                    onBackgroundSyncChange = {},
+                    onTranslucentWidgetsChange = {},
+                    onAlertThresholdsChange = {},
+                    onRequestNotificationPermission = {},
+                    onOpenAbout = {},
+                    onClearCache = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        val scroller = composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        scroller.performScrollToNode(androidx.compose.ui.test.hasTestTag("rain_soon_switch"))
+        composeTestRule.onNodeWithTag("rain_soon_switch").assertIsDisplayed()
+        scroller.performScrollToNode(androidx.compose.ui.test.hasTestTag("morning_hour_7"))
+        composeTestRule.onNodeWithTag("morning_hour_7").assertIsDisplayed()
+        scroller.performScrollToNode(androidx.compose.ui.test.hasTestTag("background_sync_switch"))
+        composeTestRule.onNodeWithTag("background_sync_switch").assertIsDisplayed()
+        scroller.performScrollToNode(androidx.compose.ui.test.hasTestTag("translucent_widgets_switch"))
+        composeTestRule.onNodeWithTag("translucent_widgets_switch").assertIsDisplayed()
+    }
 }
+
 

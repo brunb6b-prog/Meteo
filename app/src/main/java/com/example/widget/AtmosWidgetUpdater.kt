@@ -1,0 +1,227 @@
+package com.example.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.widget.RemoteViews
+import com.example.MainActivity
+import com.example.R
+import com.example.domain.model.HumanSummaryGenerator
+import com.example.domain.model.TemperatureUnit
+import com.example.domain.model.WeatherCodeMapper
+import com.example.domain.model.WeatherSnapshot
+import com.example.notifications.WeatherBadgeRenderer
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Coordinates persistence and live refresh for all ATMOS home-screen widgets
+ * (compact and 4-hour forecast), including optional translucent glass backdrop.
+ */
+object AtmosWidgetUpdater {
+    private const val PREFS_NAME = "atmos_widget_prefs"
+    private const val KEY_CITY = "city"
+    private const val KEY_TEMP = "temp"
+    private const val KEY_CONDITION = "condition"
+    private const val KEY_RANGE = "range"
+    private const val KEY_RAIN = "rain"
+    private const val KEY_UPDATED = "updated"
+    private const val KEY_WEATHER_CODE = "weather_code"
+    private const val KEY_IS_DAY = "is_day"
+    private const val KEY_HOURLY_JSON = "hourly_json"
+    private const val KEY_TRANSLUCENT = "translucent"
+
+    fun saveSnapshotAndRefreshAll(
+        context: Context,
+        snapshot: WeatherSnapshot,
+        tempUnit: TemperatureUnit,
+        translucent: Boolean? = null
+    ) {
+        val today = snapshot.daily.firstOrNull()
+        val temp = HumanSummaryGenerator.formatTemperature(snapshot.current.temperatureC, tempUnit)
+        val condition = WeatherCodeMapper.toLabel(snapshot.current.weatherCode, snapshot.current.isDay)
+        val min = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMinC, tempUnit) } ?: "--"
+        val max = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMaxC, tempUnit) } ?: "--"
+        val rain = snapshot.hourly.take(6).maxOfOrNull { it.precipitationProbability } ?: 0
+        val updated = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(snapshot.fetchedAtEpochMs))
+
+        val hourlyArray = JSONArray()
+        snapshot.hourly.drop(1).take(4).forEach { point ->
+            val obj = JSONObject().apply {
+                put("hour", point.hourLabel)
+                put("temp", HumanSummaryGenerator.formatTemperature(point.temperatureC, tempUnit))
+                put("rain", point.precipitationProbability)
+                put("code", point.weatherCode)
+                put("day", point.isDay)
+            }
+            hourlyArray.put(obj)
+        }
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+            .putString(KEY_CITY, snapshot.location.name)
+            .putString(KEY_TEMP, temp)
+            .putString(KEY_CONDITION, condition)
+            .putString(KEY_RANGE, "$min ~ $max")
+            .putString(KEY_RAIN, "Chuva $rain%")
+            .putString(KEY_UPDATED, "Atual. $updated")
+            .putInt(KEY_WEATHER_CODE, snapshot.current.weatherCode)
+            .putBoolean(KEY_IS_DAY, snapshot.current.isDay)
+            .putString(KEY_HOURLY_JSON, hourlyArray.toString())
+        if (translucent != null) {
+            editor.putBoolean(KEY_TRANSLUCENT, translucent)
+        }
+        editor.apply()
+
+        refreshAllWidgets(context)
+    }
+
+    fun setTranslucentAndRefresh(context: Context, translucent: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_TRANSLUCENT, translucent)
+            .apply()
+        refreshAllWidgets(context)
+    }
+
+    fun refreshAllWidgets(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val compactIds = manager.getAppWidgetIds(ComponentName(context, AtmosWeatherWidget::class.java))
+        compactIds.forEach { updateCompactWidget(context, manager, it) }
+
+        val hourlyIds = manager.getAppWidgetIds(ComponentName(context, AtmosHourlyWidget::class.java))
+        hourlyIds.forEach { updateHourlyWidget(context, manager, it) }
+    }
+
+    private fun launchPendingIntent(context: Context): PendingIntent {
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun updateCompactWidget(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val city = prefs.getString(KEY_CITY, "ATMOS") ?: "ATMOS"
+        val temp = prefs.getString(KEY_TEMP, "--°") ?: "--°"
+        val condition = prefs.getString(KEY_CONDITION, "Toque para atualizar") ?: "Toque para atualizar"
+        val range = prefs.getString(KEY_RANGE, "") ?: ""
+        val rain = prefs.getString(KEY_RAIN, "") ?: ""
+        val updated = prefs.getString(KEY_UPDATED, "") ?: ""
+        val weatherCode = prefs.getInt(KEY_WEATHER_CODE, 0)
+        val isDay = prefs.getBoolean(KEY_IS_DAY, true)
+        val translucent = prefs.getBoolean(KEY_TRANSLUCENT, true)
+
+        val bgRes = if (translucent) R.drawable.bg_widget_atmos_translucent else R.drawable.bg_widget_atmos
+        val meta = listOf(range, rain, updated).filter { it.isNotBlank() }.joinToString(" · ")
+        val iconBitmap = WeatherBadgeRenderer.render(
+            weatherCode = weatherCode,
+            isDay = isDay,
+            sizePx = 128,
+            withBackdrop = false
+        )
+
+        val views = RemoteViews(context.packageName, R.layout.widget_atmos_weather).apply {
+            setInt(R.id.widget_root, "setBackgroundResource", bgRes)
+            setImageViewBitmap(R.id.widget_icon, iconBitmap)
+            setTextViewText(R.id.widget_city, city)
+            setTextViewText(R.id.widget_temp, temp)
+            setTextViewText(R.id.widget_condition, condition)
+            setTextViewText(R.id.widget_meta, meta)
+            setOnClickPendingIntent(R.id.widget_root, launchPendingIntent(context))
+        }
+
+        runCatching { appWidgetManager.updateAppWidget(appWidgetId, views) }
+    }
+
+    fun updateHourlyWidget(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val city = prefs.getString(KEY_CITY, "ATMOS") ?: "ATMOS"
+        val temp = prefs.getString(KEY_TEMP, "--°") ?: "--°"
+        val condition = prefs.getString(KEY_CONDITION, "Toque para atualizar") ?: "Toque para atualizar"
+        val range = prefs.getString(KEY_RANGE, "") ?: ""
+        val updated = prefs.getString(KEY_UPDATED, "") ?: ""
+        val weatherCode = prefs.getInt(KEY_WEATHER_CODE, 0)
+        val isDay = prefs.getBoolean(KEY_IS_DAY, true)
+        val translucent = prefs.getBoolean(KEY_TRANSLUCENT, true)
+        val hourlyRaw = prefs.getString(KEY_HOURLY_JSON, "[]") ?: "[]"
+
+        val bgRes = if (translucent) R.drawable.bg_widget_atmos_translucent else R.drawable.bg_widget_atmos
+        val meta = listOf(range, updated).filter { it.isNotBlank() }.joinToString(" · ")
+        val heroIcon = WeatherBadgeRenderer.render(
+            weatherCode = weatherCode,
+            isDay = isDay,
+            sizePx = 120,
+            withBackdrop = false
+        )
+
+        val views = RemoteViews(context.packageName, R.layout.widget_atmos_hourly).apply {
+            setInt(R.id.widget_root, "setBackgroundResource", bgRes)
+            setImageViewBitmap(R.id.widget_hourly_icon, heroIcon)
+            setTextViewText(R.id.widget_hourly_city, city)
+            setTextViewText(R.id.widget_hourly_temp, temp)
+            setTextViewText(R.id.widget_hourly_condition, condition)
+            setTextViewText(R.id.widget_hourly_meta, meta)
+            setOnClickPendingIntent(R.id.widget_root, launchPendingIntent(context))
+        }
+
+        val slotIds = listOf(
+            SlotIds(R.id.slot1_hour, R.id.slot1_icon, R.id.slot1_temp, R.id.slot1_rain),
+            SlotIds(R.id.slot2_hour, R.id.slot2_icon, R.id.slot2_temp, R.id.slot2_rain),
+            SlotIds(R.id.slot3_hour, R.id.slot3_icon, R.id.slot3_temp, R.id.slot3_rain),
+            SlotIds(R.id.slot4_hour, R.id.slot4_icon, R.id.slot4_temp, R.id.slot4_rain)
+        )
+
+        val array = runCatching { JSONArray(hourlyRaw) }.getOrDefault(JSONArray())
+        slotIds.forEachIndexed { idx, ids ->
+            val obj = array.optJSONObject(idx)
+            if (obj != null) {
+                val hour = obj.optString("hour", "--:--")
+                val slotTemp = obj.optString("temp", "--°")
+                val slotRain = obj.optInt("rain", 0)
+                val slotCode = obj.optInt("code", 0)
+                val slotDay = obj.optBoolean("day", true)
+                val slotIcon = WeatherBadgeRenderer.render(
+                    weatherCode = slotCode,
+                    isDay = slotDay,
+                    sizePx = 72,
+                    withBackdrop = false
+                )
+                views.setTextViewText(ids.hourId, hour)
+                views.setImageViewBitmap(ids.iconId, slotIcon)
+                views.setTextViewText(ids.tempId, slotTemp)
+                views.setTextViewText(ids.rainId, if (slotRain >= 20) "$slotRain%" else "")
+            } else {
+                views.setTextViewText(ids.hourId, "--:--")
+                views.setTextViewText(ids.tempId, "--°")
+                views.setTextViewText(ids.rainId, "")
+            }
+        }
+
+        runCatching { appWidgetManager.updateAppWidget(appWidgetId, views) }
+    }
+
+    private data class SlotIds(
+        val hourId: Int,
+        val iconId: Int,
+        val tempId: Int,
+        val rainId: Int
+    )
+}

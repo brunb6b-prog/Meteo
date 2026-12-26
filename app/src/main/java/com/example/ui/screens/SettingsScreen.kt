@@ -71,6 +71,8 @@ fun SettingsScreen(
     onVisibilityUnitChange: (VisibilityUnit) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onCompactTodayLayoutChange: (Boolean) -> Unit = {},
+    onBackgroundSyncChange: (Boolean) -> Unit = {},
+    onTranslucentWidgetsChange: (Boolean) -> Unit = {},
     onAlertThresholdsChange: (AlertThresholds) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -167,8 +169,18 @@ fun SettingsScreen(
                             }
                         )
                         SettingSwitchRow(
-                            title = "Resumo diário",
-                            subtitle = "Ex.: \"Seu bairro, 23°~35° · toque para ver\".",
+                            title = "Aviso de chuva chegando",
+                            subtitle = "Avisa quando a chuva deve começar em 1 a 2 horas.",
+                            checked = thresholds.rainSoonEnabled,
+                            palette = palette,
+                            testTag = "rain_soon_switch",
+                            onCheckedChange = {
+                                onAlertThresholdsChange(thresholds.copy(rainSoonEnabled = it))
+                            }
+                        )
+                        SettingSwitchRow(
+                            title = "Resumo matinal",
+                            subtitle = "Todo dia perto das ${thresholds.morningSummaryHour}h com mínima, máxima e chuva.",
                             checked = thresholds.dailySummaryEnabled,
                             palette = palette,
                             testTag = "daily_summary_switch",
@@ -176,6 +188,24 @@ fun SettingsScreen(
                                 onAlertThresholdsChange(thresholds.copy(dailySummaryEnabled = it))
                             }
                         )
+                        if (thresholds.dailySummaryEnabled) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                listOf(6, 7, 8, 9, 10).forEach { hour ->
+                                    UnitChip(
+                                        label = "${hour}h",
+                                        selected = thresholds.morningSummaryHour == hour,
+                                        palette = palette,
+                                        testTag = "morning_hour_$hour",
+                                        onClick = {
+                                            onAlertThresholdsChange(thresholds.copy(morningSummaryHour = hour))
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         SettingSwitchRow(
                             title = "Previsão semanal",
                             subtitle = "Panorama leve para planejar a semana.",
@@ -346,6 +376,24 @@ fun SettingsScreen(
                             palette = palette
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = "Atualização automática",
+                            subtitle = "Atualiza widgets e avisos sozinho mesmo com o app fechado.",
+                            checked = preferences.backgroundSyncEnabled,
+                            palette = palette,
+                            testTag = "background_sync_switch",
+                            onCheckedChange = onBackgroundSyncChange
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SettingSwitchRow(
+                            title = "Widgets translúcidos",
+                            subtitle = "Fundo mais transparente nos widgets da tela inicial.",
+                            checked = preferences.translucentWidgets,
+                            palette = palette,
+                            testTag = "translucent_widgets_switch",
+                            onCheckedChange = onTranslucentWidgetsChange
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         SettingSwitchRow(
                             title = "Tela Hoje mais enxuta",
                             subtitle = "Oculta fase da lua e dicas extras para um visual mais leve.",

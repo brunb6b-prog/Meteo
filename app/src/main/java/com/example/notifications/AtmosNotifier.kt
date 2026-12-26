@@ -7,13 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -22,8 +15,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.domain.model.HumanSummaryGenerator
 import com.example.domain.model.PreventiveAlert
+import com.example.domain.model.RainSoonNotice
 import com.example.domain.model.TemperatureUnit
-import com.example.domain.model.WeatherCategory
 import com.example.domain.model.WeatherCodeMapper
 import com.example.domain.model.WeatherSnapshot
 
@@ -40,6 +33,7 @@ class AtmosNotifier(private val context: Context) {
         const val CHANNEL_LIVE_ID = "atmos_live_bar"
         private const val DAILY_NOTIFICATION_ID = 9001
         private const val LIVE_NOTIFICATION_ID = 9002
+        private const val RAIN_SOON_NOTIFICATION_ID = 9003
     }
 
     fun ensureChannels() {
@@ -116,12 +110,14 @@ class AtmosNotifier(private val context: Context) {
             }"
         } else nowTemp
         val condition = WeatherCodeMapper.toLabel(snapshot.current.weatherCode, snapshot.current.isDay)
-        val title = "${snapshot.location.name}, $range"
-        val body = "$condition agora ($nowTemp) · Toque para ver mais informações."
+        val rainPeak = snapshot.hourly.take(12).maxOfOrNull { it.precipitationProbability } ?: 0
+        val rainNote = if (rainPeak >= 40) "Chuva prevista ($rainPeak%)" else "Tempo firme na maior parte do dia"
+        val title = "Bom dia · ${snapshot.location.name}, $range"
+        val body = "$condition agora ($nowTemp) · $rainNote."
 
-        val iconBitmap = drawCompactWeatherIcon(
-            WeatherCodeMapper.toCategory(snapshot.current.weatherCode),
-            snapshot.current.isDay
+        val iconBitmap = WeatherBadgeRenderer.render(
+            weatherCode = snapshot.current.weatherCode,
+            isDay = snapshot.current.isDay
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_DAILY_ID)
@@ -159,9 +155,9 @@ class AtmosNotifier(private val context: Context) {
                 HumanSummaryGenerator.formatTemperature(today.tempMaxC, tempUnit)
             }"
         } else ""
-        val iconBitmap = drawCompactWeatherIcon(
-            WeatherCodeMapper.toCategory(snapshot.current.weatherCode),
-            snapshot.current.isDay
+        val iconBitmap = WeatherBadgeRenderer.render(
+            weatherCode = snapshot.current.weatherCode,
+            isDay = snapshot.current.isDay
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_LIVE_ID)
@@ -198,53 +194,23 @@ class AtmosNotifier(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    /**
-     * Draws a crisp rounded weather badge icon matching the clean notification aesthetic.
-     */
-    private fun drawCompactWeatherIcon(category: WeatherCategory, isDay: Boolean): Bitmap {
-        val size = 144
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, size.toFloat(), size.toFloat(),
-                if (isDay) Color.parseColor("#3B82D6") else Color.parseColor("#182848"),
-                if (isDay) Color.parseColor("#7EB8F0") else Color.parseColor("#314B75"),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 34f, 34f, bgPaint)
+    fun notifyRainSoon(notice: RainSoonNotice): Boolean {
+        if (!hasNotificationPermission()) return false
+        ensureChannels()
+        val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setLargeIcon(WeatherBadgeRenderer.render(if (notice.isStorm) 95 else 63, isDay = true))
+            .setContentTitle(notice.title)
+            .setContentText(notice.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(openAppIntent(RAIN_SOON_NOTIFICATION_ID))
+            .setAutoCancel(true)
+            .build()
 
-        // Sun or Moon sphere
-        val orbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDay) Color.parseColor("#FFD25A") else Color.parseColor("#E6EEF8")
-        }
-        canvas.drawCircle(size * 0.63f, size * 0.39f, 24f, orbPaint)
-
-        // Soft cloud foreground (for cloudy/rain/partly cloudy)
-        if (category != WeatherCategory.CLEAR) {
-            val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F5F8FC") }
-            canvas.drawCircle(size * 0.38f, size * 0.59f, 21f, cloudPaint)
-            canvas.drawCircle(size * 0.56f, size * 0.52f, 25f, cloudPaint)
-            canvas.drawCircle(size * 0.72f, size * 0.61f, 18f, cloudPaint)
-            canvas.drawRoundRect(
-                RectF(size * 0.24f, size * 0.57f, size * 0.80f, size * 0.74f),
-                18f, 18f, cloudPaint
-            )
-        }
-
-        // Subtle rain drops if rainy
-        if (category in setOf(WeatherCategory.DRIZZLE, WeatherCategory.RAIN, WeatherCategory.HEAVY_RAIN, WeatherCategory.THUNDERSTORM)) {
-            val dropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#9AD0FF")
-                strokeWidth = 6f
-                strokeCap = Paint.Cap.ROUND
-            }
-            canvas.drawLine(size * 0.38f, size * 0.79f, size * 0.35f, size * 0.89f, dropPaint)
-            canvas.drawLine(size * 0.54f, size * 0.79f, size * 0.51f, size * 0.89f, dropPaint)
-            canvas.drawLine(size * 0.70f, size * 0.79f, size * 0.67f, size * 0.89f, dropPaint)
-        }
-
-        return bitmap
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(RAIN_SOON_NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
     }
 }

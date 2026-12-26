@@ -19,12 +19,15 @@ import com.example.domain.model.OfficialAlert
 import com.example.domain.model.OfficialFeedStatus
 import com.example.domain.model.PreventiveAlert
 import com.example.domain.model.PreventiveAlertEvaluator
+import com.example.domain.model.RainSoonEvaluator
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherLocation
 import com.example.domain.model.WindUnit
 import com.example.notifications.AtmosNotifier
-import com.example.widget.AtmosWeatherWidget
+import com.example.widget.AtmosWidgetUpdater
+import com.example.workers.WeatherSyncScheduler
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -154,6 +157,8 @@ class AtmosViewModel(
 
     init {
         viewModelScope.launch {
+            val initialPrefs = preferencesStore.preferencesFlow.first()
+            WeatherSyncScheduler.syncSchedules(getApplication(), initialPrefs)
             val initialLocation = repository.ensureDefaultLocation()
             _activeLocation.value = initialLocation
             loadWeatherFor(initialLocation, showLoadingIfEmpty = true)
@@ -332,7 +337,12 @@ class AtmosViewModel(
             val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
             if (snap != null) {
                 runCatching {
-                    AtmosWeatherWidget.saveSnapshotAndRefresh(getApplication(), snap, unit)
+                    AtmosWidgetUpdater.saveSnapshotAndRefreshAll(
+                        getApplication(),
+                        snap,
+                        unit,
+                        preferences.value.translucentWidgets
+                    )
                 }
             }
         }
@@ -358,6 +368,23 @@ class AtmosViewModel(
         viewModelScope.launch { preferencesStore.setCompactTodayLayout(enabled) }
     }
 
+    fun setBackgroundSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setBackgroundSyncEnabled(enabled)
+            WeatherSyncScheduler.syncSchedules(
+                getApplication(),
+                preferences.value.copy(backgroundSyncEnabled = enabled)
+            )
+        }
+    }
+
+    fun setTranslucentWidgets(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setTranslucentWidgets(enabled)
+            runCatching { AtmosWidgetUpdater.setTranslucentAndRefresh(getApplication(), enabled) }
+        }
+    }
+
     fun showStatusMessage(message: String) {
         _statusBanner.value = message
     }
@@ -365,6 +392,10 @@ class AtmosViewModel(
     fun updateAlertThresholds(thresholds: AlertThresholds) {
         viewModelScope.launch {
             preferencesStore.updateAlertThresholds(thresholds)
+            WeatherSyncScheduler.syncSchedules(
+                getApplication(),
+                preferences.value.copy(alertThresholds = thresholds)
+            )
             val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
             if (snap != null) {
                 notifier.updateOngoingLiveNotification(
@@ -426,13 +457,14 @@ class AtmosViewModel(
                         enabled = preferences.value.alertThresholds.ongoingLiveEnabled
                     )
                     runCatching {
-                        AtmosWeatherWidget.saveSnapshotAndRefresh(
+                        AtmosWidgetUpdater.saveSnapshotAndRefreshAll(
                             getApplication(),
                             result.snapshot,
-                            preferences.value.temperatureUnit
+                            preferences.value.temperatureUnit,
+                            preferences.value.translucentWidgets
                         )
                     }
-                    maybeDispatchPreventiveNotification(result.snapshot)
+                    maybeDispatchSmartNotifications(result.snapshot)
                 }
                 .onFailure { error ->
                     if (cached == null) {
@@ -450,20 +482,35 @@ class AtmosViewModel(
         }
     }
 
-    private fun maybeDispatchPreventiveNotification(snapshot: com.example.domain.model.WeatherSnapshot) {
+    private suspend fun maybeDispatchSmartNotifications(snapshot: com.example.domain.model.WeatherSnapshot) {
         val prefs = preferences.value
         if (!prefs.alertThresholds.notificationsEnabled || !notifier.hasNotificationPermission()) {
             return
         }
+        val nowMs = System.currentTimeMillis()
+        if (prefs.alertThresholds.rainSoonEnabled) {
+            val lastRainSoonMs = preferencesStore.getLastRainSoonNotifiedMs()
+            if (nowMs - lastRainSoonMs >= RainSoonEvaluator.COOLDOWN_MS) {
+                val notice = RainSoonEvaluator.evaluate(snapshot)
+                if (notice != null && notifier.notifyRainSoon(notice)) {
+                    preferencesStore.markRainSoonNotified(nowMs)
+                }
+            }
+        }
+
         val alerts = PreventiveAlertEvaluator.evaluate(snapshot, prefs.alertThresholds)
         val topAlert = alerts.firstOrNull {
             it.severity == AlertSeverity.HIGH || it.severity == AlertSeverity.EXTREME
         } ?: return
 
         val key = "${snapshot.locationKey}_${topAlert.type.name}_${topAlert.severity.name}"
+        val (lastKey, lastMs) = preferencesStore.getLastPreventiveNotification()
         if (key == lastNotifiedAlertKey) return
-        if (notifier.notifyPreventiveAlert(snapshot.location.name, topAlert)) {
-            lastNotifiedAlertKey = key
+        if (key != lastKey || nowMs - lastMs >= RainSoonEvaluator.COOLDOWN_MS) {
+            if (notifier.notifyPreventiveAlert(snapshot.location.name, topAlert)) {
+                lastNotifiedAlertKey = key
+                preferencesStore.markPreventiveNotified(key, nowMs)
+            }
         }
     }
 }

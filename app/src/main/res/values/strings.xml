@@ -20,5 +20,8 @@
     <string name="cd_external_link">Abrir link oficial no navegador</string>
     <string name="cd_share_weather">Compartilhar previsão</string>
     <string name="widget_description">Mostra a temperatura, a condição e a chance de chuva da sua cidade.</string>
+    <string name="widget_compact_label">ATMOS · Compacto</string>
+    <string name="widget_hourly_label">ATMOS · Próximas horas</string>
+    <string name="widget_hourly_description">Mostra o clima atual e a previsão das próximas 4 horas na tela inicial.</string>
     <string name="preventive_disclaimer">Aviso preventivo local — não substitui comunicados oficiais de emergência.</string>
 </resources>

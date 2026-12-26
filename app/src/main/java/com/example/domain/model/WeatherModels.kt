@@ -181,8 +181,10 @@ data class PreventiveAlert(
 data class AlertThresholds(
     val notificationsEnabled: Boolean = false,
     val dailySummaryEnabled: Boolean = true,
+    val morningSummaryHour: Int = 7,
     val weeklyForecastEnabled: Boolean = false,
     val ongoingLiveEnabled: Boolean = false,
+    val rainSoonEnabled: Boolean = true,
     val rainEnabled: Boolean = true,
     val stormEnabled: Boolean = true,
     val heatUvEnabled: Boolean = true,
@@ -198,6 +200,8 @@ data class UserPreferences(
     val visibilityUnit: VisibilityUnit = VisibilityUnit.KM,
     val reducedMotion: Boolean = false,
     val compactTodayLayout: Boolean = false,
+    val backgroundSyncEnabled: Boolean = true,
+    val translucentWidgets: Boolean = true,
     val alertThresholds: AlertThresholds = AlertThresholds(),
     val selectedLocationId: String? = null
 )
