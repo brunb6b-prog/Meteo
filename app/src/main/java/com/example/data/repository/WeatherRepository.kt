@@ -18,7 +18,11 @@ import com.example.domain.model.CitySummary
 import com.example.domain.model.CurrentConditions
 import com.example.domain.model.DailyForecastPoint
 import com.example.domain.model.DefaultLocations
+import com.example.domain.model.ForecastConfidence
+import com.example.domain.model.ForecastConfidenceEvaluator
+import com.example.domain.model.ForecastModel
 import com.example.domain.model.HourlyForecastPoint
+import com.example.domain.model.MinutelyRainPoint
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.OfficialFeedStatus
 import com.example.domain.model.WeatherLocation
@@ -140,19 +144,24 @@ class WeatherRepository(
             }.getOrNull()
         }
 
-    suspend fun fetchWeather(location: WeatherLocation): Result<WeatherFetchResult> =
+    suspend fun fetchWeather(
+        location: WeatherLocation,
+        forecastModel: ForecastModel = ForecastModel.AUTO
+    ): Result<WeatherFetchResult> =
         withContext(Dispatchers.IO) {
             if (!WeatherSecurityValidator.isValidCoordinates(location.latitude, location.longitude)) {
                 return@withContext Result.failure(IllegalArgumentException("Invalid coordinates"))
             }
             val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
+            val tz = location.timezone.ifBlank { "auto" }
             try {
-                val (forecastResponse, airQualityData) = coroutineScope {
+                val (forecastResponse, airQualityData, modelComparison) = coroutineScope {
                     val forecastDeferred = async {
                         forecastApi.getForecast(
                             latitude = location.latitude,
                             longitude = location.longitude,
-                            timezone = location.timezone.ifBlank { "auto" }
+                            models = forecastModel.apiParam,
+                            timezone = tz
                         )
                     }
                     val aqiDeferred = async {
@@ -160,7 +169,7 @@ class WeatherRepository(
                             val response = airQualityApi.getAirQuality(
                                 latitude = location.latitude,
                                 longitude = location.longitude,
-                                timezone = location.timezone.ifBlank { "auto" }
+                                timezone = tz
                             )
                             response.current?.let { dto ->
                                 AirQualityData(
@@ -173,14 +182,35 @@ class WeatherRepository(
                             }
                         }.getOrNull()
                     }
-                    forecastDeferred.await() to aqiDeferred.await()
+                    val comparisonDeferred = async {
+                        runCatching {
+                            forecastApi.getModelComparison(
+                                latitude = location.latitude,
+                                longitude = location.longitude,
+                                timezone = tz
+                            )
+                        }.getOrNull()
+                    }
+                    Triple(
+                        forecastDeferred.await(),
+                        aqiDeferred.await(),
+                        comparisonDeferred.await()
+                    )
                 }
+
+                val todayIso = forecastResponse.current?.time?.take(10)
+                val confidence = ForecastConfidenceEvaluator.evaluate(
+                    response = modelComparison,
+                    todayIsoDate = todayIso
+                )
 
                 val snapshot = mapAndValidateForecast(
                     locationKey = key,
                     location = location,
                     response = forecastResponse,
-                    airQuality = airQualityData
+                    airQuality = airQualityData,
+                    confidence = confidence,
+                    modelLabel = forecastModel.label
                 )
 
                 val json = snapshotAdapter.toJson(snapshot)
@@ -425,7 +455,9 @@ class WeatherRepository(
         locationKey: String,
         location: WeatherLocation,
         response: OpenMeteoForecastResponse,
-        airQuality: AirQualityData?
+        airQuality: AirQualityData?,
+        confidence: ForecastConfidence?,
+        modelLabel: String?
     ): WeatherSnapshot {
         val currentDto = response.current
             ?: throw IllegalArgumentException("Missing current weather payload")
@@ -535,6 +567,33 @@ class WeatherRepository(
             )
         }.distinctBy { it.isoDate }
 
+        val minutelyDto = response.minutely15
+        val minutelyTimes = minutelyDto?.time.orEmpty()
+        val currentIso = currentDto.time
+        val minutelyStartIndex = if (!currentIso.isNullOrBlank()) {
+            val exactOrNext = minutelyTimes.indexOfFirst { it >= currentIso }
+            if (exactOrNext >= 0) exactOrNext
+            else if (currentHourPrefix != null) {
+                minutelyTimes.indexOfFirst { it.startsWith(currentHourPrefix) }.coerceAtLeast(0)
+            } else 0
+        } else 0
+        val minutelyRain = minutelyTimes.drop(minutelyStartIndex).take(12).mapIndexedNotNull { offset, iso ->
+            if (iso.isBlank()) return@mapIndexedNotNull null
+            val idx = minutelyStartIndex + offset
+            val mm = minutelyDto?.precipitation?.getOrNull(idx)
+                ?.takeIf { it.isFinite() && it in 0.0..500.0 } ?: 0.0
+            val prob = (minutelyDto?.precipitationProbability?.getOrNull(idx) ?: 0).coerceIn(0, 100)
+            val code = minutelyDto?.weatherCode?.getOrNull(idx) ?: 0
+            val label = if (offset == 0) "Agora" else extractHourMinute(iso)
+            MinutelyRainPoint(
+                isoTime = iso,
+                timeLabel = label,
+                precipitationMm = mm,
+                precipitationProbability = prob,
+                weatherCode = code
+            )
+        }.distinctBy { it.isoTime }
+
         val resolvedLocation = location.copy(
             timezone = response.timezone?.take(64).orEmpty().ifBlank { location.timezone }
         )
@@ -564,7 +623,10 @@ class WeatherRepository(
             fetchedAtEpochMs = System.currentTimeMillis(),
             sourceName = "Open-Meteo",
             isFromCache = false,
-            yesterdayTempMaxC = yesterdayTempMaxC
+            yesterdayTempMaxC = yesterdayTempMaxC,
+            minutelyRain = minutelyRain,
+            confidence = confidence,
+            modelLabel = modelLabel
         )
     }
 

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AlertThresholds
+import com.example.domain.model.ForecastModel
 import com.example.domain.model.PressureUnit
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.UserPreferences
@@ -37,6 +38,7 @@ class AtmosPreferencesStore(private val context: Context) {
         val COMPACT_TODAY_LAYOUT = booleanPreferencesKey("compact_today_layout")
         val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
         val TRANSLUCENT_WIDGETS = booleanPreferencesKey("translucent_widgets")
+        val FORECAST_MODEL = stringPreferencesKey("forecast_model")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val DAILY_SUMMARY_ENABLED = booleanPreferencesKey("daily_summary_enabled")
         val MORNING_SUMMARY_HOUR = intPreferencesKey("morning_summary_hour")
@@ -78,6 +80,10 @@ class AtmosPreferencesStore(private val context: Context) {
                 VisibilityUnit.valueOf(prefs[Keys.VISIBILITY_UNIT] ?: VisibilityUnit.KM.name)
             }.getOrDefault(VisibilityUnit.KM)
 
+            val forecastModel = runCatching {
+                ForecastModel.valueOf(prefs[Keys.FORECAST_MODEL] ?: ForecastModel.AUTO.name)
+            }.getOrDefault(ForecastModel.AUTO)
+
             UserPreferences(
                 temperatureUnit = tempUnit,
                 windUnit = windUnit,
@@ -87,6 +93,7 @@ class AtmosPreferencesStore(private val context: Context) {
                 compactTodayLayout = prefs[Keys.COMPACT_TODAY_LAYOUT] ?: false,
                 backgroundSyncEnabled = prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true,
                 translucentWidgets = prefs[Keys.TRANSLUCENT_WIDGETS] ?: true,
+                forecastModel = forecastModel,
                 alertThresholds = AlertThresholds(
                     notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
                     dailySummaryEnabled = prefs[Keys.DAILY_SUMMARY_ENABLED] ?: true,
@@ -135,6 +142,10 @@ class AtmosPreferencesStore(private val context: Context) {
 
     suspend fun setTranslucentWidgets(enabled: Boolean) {
         context.atmosDataStore.edit { it[Keys.TRANSLUCENT_WIDGETS] = enabled }
+    }
+
+    suspend fun setForecastModel(model: ForecastModel) {
+        context.atmosDataStore.edit { it[Keys.FORECAST_MODEL] = model.name }
     }
 
     suspend fun setSelectedLocationId(id: String) {

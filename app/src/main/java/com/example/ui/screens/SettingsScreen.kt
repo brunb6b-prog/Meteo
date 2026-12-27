@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.AlertThresholds
+import com.example.domain.model.ForecastModel
 import com.example.domain.model.PressureUnit
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.UserPreferences
@@ -73,6 +75,7 @@ fun SettingsScreen(
     onCompactTodayLayoutChange: (Boolean) -> Unit = {},
     onBackgroundSyncChange: (Boolean) -> Unit = {},
     onTranslucentWidgetsChange: (Boolean) -> Unit = {},
+    onForecastModelChange: (ForecastModel) -> Unit = {},
     onAlertThresholdsChange: (AlertThresholds) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -284,6 +287,41 @@ fun SettingsScreen(
                             text = stringResource(R.string.preventive_disclaimer),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
+                        )
+                    }
+                }
+            }
+
+            // 1b. Forecast model selection
+            item(key = "forecast_model") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SectionHeaderRow(
+                            icon = Icons.Rounded.Public,
+                            title = "Modelo de previsão",
+                            palette = palette
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ForecastModel.entries.forEach { model ->
+                                UnitChip(
+                                    label = model.label,
+                                    selected = preferences.forecastModel == model,
+                                    palette = palette,
+                                    testTag = "forecast_model_${model.name.lowercase()}",
+                                    onClick = { onForecastModelChange(model) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = preferences.forecastModel.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary
                         )
                     }
                 }

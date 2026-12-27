@@ -50,7 +50,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.repository.AppUpdateInfo
 import com.example.domain.model.CitySummary
+import com.example.domain.model.ConfidenceLevel
+import com.example.domain.model.ForecastConfidence
 import com.example.domain.model.TemperatureUnit
+import com.example.ui.theme.AtmosAlertAmber
+import com.example.ui.theme.AtmosAlertCoral
+import com.example.ui.theme.AtmosSafeMint
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -340,6 +345,43 @@ fun SolidarityEmergencyBanner(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+fun ForecastConfidencePill(
+    confidence: ForecastConfidence,
+    palette: AtmosphericPalette,
+    modifier: Modifier = Modifier
+) {
+    val (dotColor, label) = when (confidence.level) {
+        ConfidenceLevel.HIGH -> AtmosSafeMint to "Confiança alta"
+        ConfidenceLevel.MEDIUM -> AtmosAlertAmber to "Confiança média"
+        ConfidenceLevel.LOW -> AtmosAlertCoral to "Cenário instável"
+    }
+
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .testTag("forecast_confidence_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = palette.textSecondary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

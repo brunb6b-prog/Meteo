@@ -21,6 +21,39 @@ object RainSoonEvaluator {
         if (snapshot.current.precipitationMm >= 0.8) return null
         if (WeatherCodeMapper.isThunderstorm(snapshot.current.weatherCode)) return null
 
+        val city = snapshot.location.name
+
+        // Prefer 15-minute short-term forecast (next ~90 min) for pinpoint timing
+        if (snapshot.minutelyRain.size >= 3) {
+            val trigger15 = snapshot.minutelyRain.drop(1).take(6).firstOrNull { point ->
+                WeatherCodeMapper.isThunderstorm(point.weatherCode) ||
+                    point.precipitationMm >= 0.25 ||
+                    point.precipitationProbability >= 55
+            }
+            if (trigger15 != null) {
+                val isStorm = WeatherCodeMapper.isThunderstorm(trigger15.weatherCode)
+                val time = trigger15.timeLabel.ifBlank { "em breve" }
+                val probText = if (trigger15.precipitationProbability > 0) " (${trigger15.precipitationProbability}%)" else ""
+                return if (isStorm) {
+                    RainSoonNotice(
+                        hourLabel = time,
+                        probability = trigger15.precipitationProbability.coerceIn(0, 100),
+                        isStorm = true,
+                        title = "Tempestade próxima · $city",
+                        body = "Risco de trovoadas perto das $time$probText. Evite áreas abertas."
+                    )
+                } else {
+                    RainSoonNotice(
+                        hourLabel = time,
+                        probability = trigger15.precipitationProbability.coerceIn(0, 100),
+                        isStorm = false,
+                        title = "Chuva chegando · $city",
+                        body = "Chuva provável perto das $time$probText. Leve guarda-chuva."
+                    )
+                }
+            }
+        }
+
         val soonPoints = snapshot.hourly.drop(1).take(2)
         if (soonPoints.isEmpty()) return null
 
@@ -31,7 +64,6 @@ object RainSoonEvaluator {
         } ?: return null
 
         val isStorm = WeatherCodeMapper.isThunderstorm(trigger.weatherCode)
-        val city = snapshot.location.name
         val hour = trigger.hourLabel.ifBlank { "em breve" }
         val prob = trigger.precipitationProbability.coerceIn(0, 100)
 

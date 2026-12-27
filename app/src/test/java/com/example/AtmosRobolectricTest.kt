@@ -595,6 +595,137 @@ class AtmosRobolectricTest {
         scroller.performScrollToNode(androidx.compose.ui.test.hasTestTag("translucent_widgets_switch"))
         composeTestRule.onNodeWithTag("translucent_widgets_switch").assertIsDisplayed()
     }
+
+    @Test
+    fun `rain soon evaluator prefers 15-min forecast with pinpoint timestamp`() {
+        val snapshot = sampleSnapshot().copy(
+            current = sampleSnapshot().current.copy(precipitationMm = 0.0, weatherCode = 2),
+            minutelyRain = listOf(
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:00", "Agora", 0.0, 10, 2),
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:15", "16:15", 0.0, 20, 2),
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:30", "16:30", 0.6, 65, 61),
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:45", "16:45", 1.2, 80, 63)
+            )
+        )
+        val notice = com.example.domain.model.RainSoonEvaluator.evaluate(snapshot)
+        assertTrue(notice != null)
+        assertEquals("16:30", notice?.hourLabel)
+        assertEquals(65, notice?.probability)
+        assertFalse(notice?.isStorm == true)
+    }
+
+    @Test
+    fun `forecast confidence evaluator classifies high medium and low agreement`() {
+        val high = com.example.domain.model.ForecastConfidenceEvaluator.buildConfidence(
+            ecmwfTempMaxC = 28.0,
+            gfsTempMaxC = 27.0,
+            ecmwfRainProb = 30,
+            gfsRainProb = 40
+        )
+        assertEquals(com.example.domain.model.ConfidenceLevel.HIGH, high.level)
+
+        val medium = com.example.domain.model.ForecastConfidenceEvaluator.buildConfidence(
+            ecmwfTempMaxC = 28.0,
+            gfsTempMaxC = 25.5,
+            ecmwfRainProb = 30,
+            gfsRainProb = 55
+        )
+        assertEquals(com.example.domain.model.ConfidenceLevel.MEDIUM, medium.level)
+
+        val low = com.example.domain.model.ForecastConfidenceEvaluator.buildConfidence(
+            ecmwfTempMaxC = 30.0,
+            gfsTempMaxC = 24.0,
+            ecmwfRainProb = 20,
+            gfsRainProb = 80
+        )
+        assertEquals(com.example.domain.model.ConfidenceLevel.LOW, low.level)
+
+        val response = com.example.data.remote.dto.OpenMeteoModelComparisonResponse(
+            daily = com.example.data.remote.dto.ModelComparisonDailyDto(
+                time = listOf("2026-12-26", "2026-12-27"),
+                tempMaxEcmwf = listOf(26.0, 29.0),
+                tempMaxGfs = listOf(26.5, 22.0),
+                rainProbEcmwf = listOf(20, 10),
+                rainProbGfs = listOf(25, 80)
+            )
+        )
+        val evaluated = com.example.domain.model.ForecastConfidenceEvaluator.evaluate(response, "2026-12-27")
+        assertEquals(com.example.domain.model.ConfidenceLevel.LOW, evaluated?.level)
+    }
+
+    @Test
+    fun `settings screen shows forecast model selector chips`() {
+        val palette = AtmospherePalettes.resolve(WeatherCategory.CLEAR, isDay = true, temperatureC = 25.0)
+        composeTestRule.setContent {
+            AtmosTheme {
+                SettingsScreen(
+                    preferences = UserPreferences(
+                        forecastModel = com.example.domain.model.ForecastModel.ECMWF
+                    ),
+                    palette = palette,
+                    onBack = {},
+                    onTemperatureUnitChange = {},
+                    onWindUnitChange = {},
+                    onPressureUnitChange = {},
+                    onVisibilityUnitChange = {},
+                    onReducedMotionChange = {},
+                    onAlertThresholdsChange = {},
+                    onRequestNotificationPermission = {},
+                    onOpenAbout = {},
+                    onClearCache = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        val scroller = composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        listOf("auto", "ecmwf", "gfs", "icon").forEach { key ->
+            scroller.performScrollToNode(androidx.compose.ui.test.hasTestTag("forecast_model_$key"))
+            composeTestRule.onNodeWithTag("forecast_model_$key").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `today and forecast screens render confidence indicators and 15-min rain card`() {
+        val confidence = com.example.domain.model.ForecastConfidenceEvaluator.buildConfidence(
+            ecmwfTempMaxC = 27.0,
+            gfsTempMaxC = 26.5,
+            ecmwfRainProb = 60,
+            gfsRainProb = 55
+        )
+        val snapshot = sampleSnapshot().copy(
+            minutelyRain = listOf(
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:00", "Agora", 0.0, 10, 2),
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:15", "16:15", 0.0, 20, 2),
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:30", "16:30", 0.8, 70, 61),
+                com.example.domain.model.MinutelyRainPoint("2026-12-26T16:45", "16:45", 1.1, 80, 63)
+            ),
+            confidence = confidence,
+            modelLabel = "Automático"
+        )
+        val palette = AtmospherePalettes.resolve(WeatherCategory.RAIN, isDay = true, temperatureC = 22.0)
+
+        composeTestRule.setContent {
+            AtmosTheme {
+                TodayScreen(
+                    uiState = ForecastUiState.Success(snapshot),
+                    officialAlerts = emptyList(),
+                    preventiveAlerts = emptyList(),
+                    preferences = UserPreferences(),
+                    palette = palette,
+                    onRefresh = {},
+                    onOpenCities = {},
+                    onOpenAlerts = {},
+                    onOpenForecast = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("forecast_confidence_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("today_list").performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("rain_window_card")
+        )
+        composeTestRule.onNodeWithText("Chuva · próximas 3h (15 min)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Início provável perto das 16:30.").assertIsDisplayed()
+    }
 }
-
-

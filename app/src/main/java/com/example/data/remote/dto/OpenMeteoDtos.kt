@@ -9,8 +9,33 @@ data class OpenMeteoForecastResponse(
     val longitude: Double? = null,
     val timezone: String? = null,
     val current: CurrentDto? = null,
+    @Json(name = "minutely_15") val minutely15: Minutely15Dto? = null,
     val hourly: HourlyDto? = null,
     val daily: DailyDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class Minutely15Dto(
+    val time: List<String>? = null,
+    val precipitation: List<Double?>? = null,
+    @Json(name = "precipitation_probability") val precipitationProbability: List<Int?>? = null,
+    @Json(name = "weather_code") val weatherCode: List<Int?>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class OpenMeteoModelComparisonResponse(
+    val daily: ModelComparisonDailyDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ModelComparisonDailyDto(
+    val time: List<String>? = null,
+    @Json(name = "temperature_2m_max_ecmwf_ifs025") val tempMaxEcmwf: List<Double?>? = null,
+    @Json(name = "temperature_2m_max_gfs_seamless") val tempMaxGfs: List<Double?>? = null,
+    @Json(name = "precipitation_probability_max_ecmwf_ifs025") val rainProbEcmwf: List<Int?>? = null,
+    @Json(name = "precipitation_probability_max_gfs_seamless") val rainProbGfs: List<Int?>? = null,
+    @Json(name = "precipitation_sum_ecmwf_ifs025") val rainSumEcmwf: List<Double?>? = null,
+    @Json(name = "precipitation_sum_gfs_seamless") val rainSumGfs: List<Double?>? = null
 )
 
 @JsonClass(generateAdapter = true)

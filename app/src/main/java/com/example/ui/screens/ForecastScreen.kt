@@ -77,7 +77,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.core.security.WeatherSecurityValidator
+import com.example.domain.model.ConfidenceLevel
 import com.example.domain.model.DailyForecastPoint
+import com.example.domain.model.ForecastConfidence
 import com.example.domain.model.ForecastUiState
 import com.example.domain.model.HourlyForecastPoint
 import com.example.domain.model.HumanSummaryGenerator
@@ -89,6 +91,9 @@ import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.WeatherGlyph
 import com.example.ui.components.isMotionConstrained
+import com.example.ui.theme.AtmosAlertAmber
+import com.example.ui.theme.AtmosAlertCoral
+import com.example.ui.theme.AtmosSafeMint
 import kotlin.math.roundToInt
 
 private enum class MultiDayViewMode(val label: String) {
@@ -163,6 +168,18 @@ fun ForecastScreen(
                     reducedMotion = preferences.reducedMotion,
                     palette = palette
                 )
+            }
+
+            snapshot.confidence?.let { confidence ->
+                item(key = "confidence_card") {
+                    ForecastConfidenceCard(
+                        confidence = confidence,
+                        modelLabel = snapshot.modelLabel,
+                        tempUnit = preferences.temperatureUnit,
+                        reducedMotion = preferences.reducedMotion,
+                        palette = palette
+                    )
+                }
             }
 
             item(key = "precip_trend") {
@@ -1026,6 +1043,131 @@ private fun DailyDetailChip(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = palette.textPrimary
+        )
+    }
+}
+
+@Composable
+private fun ForecastConfidenceCard(
+    confidence: ForecastConfidence,
+    modelLabel: String?,
+    tempUnit: TemperatureUnit,
+    reducedMotion: Boolean,
+    palette: AtmosphericPalette
+) {
+    val (dotColor, titleText) = when (confidence.level) {
+        ConfidenceLevel.HIGH -> AtmosSafeMint to "Confiança alta"
+        ConfidenceLevel.MEDIUM -> AtmosAlertAmber to "Confiança média"
+        ConfidenceLevel.LOW -> AtmosAlertCoral to "Cenário instável"
+    }
+
+    LiquidGlassCard(
+        palette = palette,
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        reducedMotion = reducedMotion,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("forecast_confidence_card")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary
+                    )
+                }
+                if (!modelLabel.isNullOrBlank()) {
+                    Text(
+                        text = "Modelo: $modelLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = confidence.summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary
+            )
+
+            val ecmwfTemp = confidence.primaryModelTempMaxC
+            val gfsTemp = confidence.secondaryModelTempMaxC
+            if (ecmwfTemp != null && gfsTemp != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ModelComparisonChip(
+                        name = "Europeu",
+                        tempMax = HumanSummaryGenerator.formatTemperature(ecmwfTemp, tempUnit),
+                        rainProb = confidence.primaryModelRainProb,
+                        palette = palette,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ModelComparisonChip(
+                        name = "Americano",
+                        tempMax = HumanSummaryGenerator.formatTemperature(gfsTemp, tempUnit),
+                        rainProb = confidence.secondaryModelRainProb,
+                        palette = palette,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelComparisonChip(
+    name: String,
+    tempMax: String,
+    rainProb: Int?,
+    palette: AtmosphericPalette,
+    modifier: Modifier = Modifier
+) {
+    val detail = if (rainProb != null) "$tempMax · $rainProb% chuva" else tempMax
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = palette.textPrimary,
+            maxLines = 1
         )
     }
 }

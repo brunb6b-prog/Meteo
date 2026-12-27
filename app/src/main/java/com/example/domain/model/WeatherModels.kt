@@ -22,6 +22,19 @@ enum class VisibilityUnit(val symbol: String, val label: String) {
     MI("mi", "Milhas (mi)")
 }
 
+enum class ForecastModel(val apiParam: String?, val label: String, val description: String) {
+    AUTO(null, "Automático", "Combina os melhores modelos globais."),
+    ECMWF("ecmwf_ifs025", "Europeu", "Muito consistente na tendência geral."),
+    GFS("gfs_seamless", "Americano", "Bom para acompanhar frentes frias."),
+    ICON("icon_seamless", "Alemão", "Bom detalhamento em curto prazo.")
+}
+
+enum class ConfidenceLevel(val label: String) {
+    HIGH("Alta"),
+    MEDIUM("Média"),
+    LOW("Incerta")
+}
+
 enum class WeatherCategory {
     CLEAR,
     PARTLY_CLOUDY,
@@ -140,6 +153,27 @@ data class AirQualityData(
 }
 
 @JsonClass(generateAdapter = true)
+data class MinutelyRainPoint(
+    val isoTime: String,
+    val timeLabel: String,
+    val precipitationMm: Double,
+    val precipitationProbability: Int,
+    val weatherCode: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class ForecastConfidence(
+    val level: ConfidenceLevel,
+    val summary: String,
+    val tempDiffC: Double,
+    val rainProbDiff: Int,
+    val primaryModelTempMaxC: Double?,
+    val secondaryModelTempMaxC: Double?,
+    val primaryModelRainProb: Int?,
+    val secondaryModelRainProb: Int?
+)
+
+@JsonClass(generateAdapter = true)
 data class WeatherSnapshot(
     val locationKey: String,
     val location: WeatherLocation,
@@ -150,7 +184,10 @@ data class WeatherSnapshot(
     val fetchedAtEpochMs: Long,
     val sourceName: String = "Open-Meteo",
     val isFromCache: Boolean = false,
-    val yesterdayTempMaxC: Double? = null
+    val yesterdayTempMaxC: Double? = null,
+    val minutelyRain: List<MinutelyRainPoint> = emptyList(),
+    val confidence: ForecastConfidence? = null,
+    val modelLabel: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -202,6 +239,7 @@ data class UserPreferences(
     val compactTodayLayout: Boolean = false,
     val backgroundSyncEnabled: Boolean = true,
     val translucentWidgets: Boolean = true,
+    val forecastModel: ForecastModel = ForecastModel.AUTO,
     val alertThresholds: AlertThresholds = AlertThresholds(),
     val selectedLocationId: String? = null
 )

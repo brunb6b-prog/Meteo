@@ -340,6 +340,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                     onCompactTodayLayoutChange = viewModel::setCompactTodayLayout,
                                     onBackgroundSyncChange = viewModel::setBackgroundSyncEnabled,
                                     onTranslucentWidgetsChange = viewModel::setTranslucentWidgets,
+                                    onForecastModelChange = viewModel::setForecastModel,
                                     onAlertThresholdsChange = viewModel::updateAlertThresholds,
                                     onRequestNotificationPermission = {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

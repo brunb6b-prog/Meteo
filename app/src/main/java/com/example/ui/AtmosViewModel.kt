@@ -14,6 +14,7 @@ import com.example.data.repository.WeatherRepository
 import com.example.domain.model.AlertSeverity
 import com.example.domain.model.AlertThresholds
 import com.example.domain.model.CitySummary
+import com.example.domain.model.ForecastModel
 import com.example.domain.model.ForecastUiState
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.OfficialFeedStatus
@@ -161,7 +162,11 @@ class AtmosViewModel(
             WeatherSyncScheduler.syncSchedules(getApplication(), initialPrefs)
             val initialLocation = repository.ensureDefaultLocation()
             _activeLocation.value = initialLocation
-            loadWeatherFor(initialLocation, showLoadingIfEmpty = true)
+            loadWeatherFor(
+                location = initialLocation,
+                showLoadingIfEmpty = true,
+                modelOverride = initialPrefs.forecastModel
+            )
             checkForAppUpdate(userInitiated = false)
         }
 
@@ -385,6 +390,19 @@ class AtmosViewModel(
         }
     }
 
+    fun setForecastModel(model: ForecastModel) {
+        viewModelScope.launch {
+            preferencesStore.setForecastModel(model)
+            _activeLocation.value?.let { location ->
+                loadWeatherFor(
+                    location = location,
+                    showLoadingIfEmpty = false,
+                    modelOverride = model
+                )
+            }
+        }
+    }
+
     fun showStatusMessage(message: String) {
         _statusBanner.value = message
     }
@@ -415,9 +433,17 @@ class AtmosViewModel(
         }
     }
 
-    private fun loadWeatherFor(location: WeatherLocation, showLoadingIfEmpty: Boolean) {
+    private fun loadWeatherFor(
+        location: WeatherLocation,
+        showLoadingIfEmpty: Boolean,
+        modelOverride: ForecastModel? = null
+    ) {
         activeLoadJob?.cancel()
         activeLoadJob = viewModelScope.launch {
+            val activeModel = modelOverride ?: runCatching {
+                preferencesStore.preferencesFlow.first().forecastModel
+            }.getOrDefault(ForecastModel.AUTO)
+
             val cached = repository.getCachedSnapshot(location)
             if (cached != null) {
                 _forecastState.value = ForecastUiState.Success(
@@ -444,7 +470,7 @@ class AtmosViewModel(
                 )
             }
 
-            repository.fetchWeather(location)
+            repository.fetchWeather(location, activeModel)
                 .onSuccess { result ->
                     _forecastState.value = ForecastUiState.Success(
                         snapshot = result.snapshot,

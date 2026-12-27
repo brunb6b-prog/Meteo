@@ -89,6 +89,7 @@ import com.example.domain.model.HourlyForecastPoint
 import com.example.domain.model.HumanSummaryGenerator
 import com.example.domain.model.LifestyleIcon
 import com.example.domain.model.LifestyleTip
+import com.example.domain.model.MinutelyRainPoint
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.PreventiveAlert
 import com.example.domain.model.RainWindowInfo
@@ -105,6 +106,7 @@ import com.example.ui.components.AtmosphericPalette
 import com.example.data.repository.AppUpdateInfo
 import com.example.ui.components.CityPagerDots
 import com.example.ui.components.DiscreetUpdateBanner
+import com.example.ui.components.ForecastConfidencePill
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.MoonPhaseGlyph
 import com.example.ui.components.RollingMetricText
@@ -425,6 +427,7 @@ fun TodayScreen(
                         RainWindowCard(
                             rainWindow = rainWindow,
                             hourly = snapshot.hourly.take(12),
+                            minutelyRain = snapshot.minutelyRain,
                             reducedMotion = preferences.reducedMotion,
                             palette = palette,
                             onClick = onOpenForecast
@@ -779,6 +782,15 @@ private fun EditorialHeroBlock(
             )
         }
 
+        val confidence = snapshot.confidence
+        if (confidence != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            ForecastConfidencePill(
+                confidence = confidence,
+                palette = palette
+            )
+        }
+
         if (snapshot.isFromCache) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -942,16 +954,34 @@ private fun HourlyForecastCard(
 private fun RainWindowCard(
     rainWindow: RainWindowInfo,
     hourly: List<HourlyForecastPoint>,
+    minutelyRain: List<MinutelyRainPoint> = emptyList(),
     reducedMotion: Boolean,
     palette: AtmosphericPalette,
     onClick: () -> Unit
 ) {
+    val useMinutely = minutelyRain.size >= 4
+    val minutelyTotalMm = remember(minutelyRain) { minutelyRain.sumOf { it.precipitationMm } }
+    val minutelyPeakProb = remember(minutelyRain) { minutelyRain.maxOfOrNull { it.precipitationProbability } ?: 0 }
+    val minutelyHasRain = remember(minutelyRain) {
+        minutelyRain.any { it.precipitationMm >= 0.1 || it.precipitationProbability >= 35 }
+    }
+    val minutelyHeadline = remember(minutelyRain) {
+        val activeNow = minutelyRain.firstOrNull()?.let { it.precipitationMm >= 0.15 } == true
+        val firstRain = minutelyRain.firstOrNull { it.precipitationMm >= 0.15 || it.precipitationProbability >= 45 }
+        when {
+            activeNow -> "Chuva ocorrendo agora — acompanhe a evolução."
+            firstRain != null -> "Início provável perto das ${firstRain.timeLabel}."
+            else -> "Sem chuva prevista nas próximas 3 horas."
+        }
+    }
+
     val context = LocalContext.current
     val motionAllowed = remember(reducedMotion, context) {
         !reducedMotion && !isMotionConstrained(context)
     }
-    val waveReveal = remember(hourly) { Animatable(if (motionAllowed) 0f else 1f) }
-    LaunchedEffect(hourly, motionAllowed) {
+    val revealKey = if (useMinutely) minutelyRain else hourly
+    val waveReveal = remember(revealKey) { Animatable(if (motionAllowed) 0f else 1f) }
+    LaunchedEffect(revealKey, motionAllowed) {
         if (!motionAllowed) {
             waveReveal.snapTo(1f)
             return@LaunchedEffect
@@ -959,6 +989,19 @@ private fun RainWindowCard(
         waveReveal.snapTo(0f)
         waveReveal.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
     }
+
+    val titleLabel = if (useMinutely) "Chuva · próximas 3h (15 min)" else "Chuva nas próximas 12h"
+    val showRainMetric = if (useMinutely) minutelyHasRain else rainWindow.hasRainSoon
+    val metricText = if (useMinutely) {
+        if (minutelyHasRain) {
+            "${HumanSummaryGenerator.formatPrecipitation(minutelyTotalMm)} · $minutelyPeakProb%"
+        } else "Seco"
+    } else {
+        if (rainWindow.hasRainSoon) {
+            "${HumanSummaryGenerator.formatPrecipitation(rainWindow.totalVolumeMm)} · ${rainWindow.peakProbability}%"
+        } else "Seco"
+    }
+    val headlineText = if (useMinutely) minutelyHeadline else rainWindow.headline
 
     LiquidGlassCard(
         palette = palette,
@@ -974,13 +1017,11 @@ private fun RainWindowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TileHeader(icon = Icons.Rounded.WaterDrop, label = "Chuva nas próximas 12h", palette = palette)
+                TileHeader(icon = Icons.Rounded.WaterDrop, label = titleLabel, palette = palette)
                 Text(
-                    text = if (rainWindow.hasRainSoon) {
-                        "${HumanSummaryGenerator.formatPrecipitation(rainWindow.totalVolumeMm)} · ${rainWindow.peakProbability}%"
-                    } else "Seco",
+                    text = metricText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (rainWindow.hasRainSoon) palette.accent else palette.textMuted,
+                    color = if (showRainMetric) palette.accent else palette.textMuted,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -988,7 +1029,7 @@ private fun RainWindowCard(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = rainWindow.headline,
+                text = headlineText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = palette.textPrimary
             )
@@ -1002,11 +1043,12 @@ private fun RainWindowCard(
                     .fillMaxWidth()
                     .height(42.dp)
             ) {
-                if (hourly.isEmpty()) return@Canvas
+                val count = if (useMinutely) minutelyRain.size else hourly.size
+                if (count == 0) return@Canvas
                 val progress = waveReveal.value
-                val slotWidth = size.width / hourly.size
+                val slotWidth = size.width / count
                 val barWidth = (slotWidth * 0.44f).coerceAtLeast(4.dp.toPx())
-                hourly.forEachIndexed { index, point ->
+                for (index in 0 until count) {
                     val x = index * slotWidth + (slotWidth - barWidth) / 2f
                     drawRoundRect(
                         color = trackColor,
@@ -1015,8 +1057,11 @@ private fun RainWindowCard(
                         cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                     )
                     val localProgress = ((progress * 1.4f) - (index * 0.035f)).coerceIn(0f, 1f)
-                    val fraction = (point.precipitationProbability / 100f).coerceIn(0f, 1f)
-                    val heightFrac = (if (point.precipitationMm > 0.1) maxOf(fraction, 0.2f) else fraction) * localProgress
+                    val prob = if (useMinutely) minutelyRain[index].precipitationProbability else hourly[index].precipitationProbability
+                    val mm = if (useMinutely) minutelyRain[index].precipitationMm else hourly[index].precipitationMm
+                    val fraction = (prob / 100f).coerceIn(0f, 1f)
+                    val minVisibleMm = if (useMinutely) 0.05 else 0.1
+                    val heightFrac = (if (mm > minVisibleMm) maxOf(fraction, 0.24f) else fraction) * localProgress
                     if (heightFrac > 0.02f) {
                         val barH = size.height * heightFrac
                         drawRoundRect(
@@ -1038,13 +1083,22 @@ private fun RainWindowCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                val labels = listOfNotNull(
-                    hourly.getOrNull(0)?.hourLabel,
-                    hourly.getOrNull(3)?.hourLabel,
-                    hourly.getOrNull(6)?.hourLabel,
-                    hourly.getOrNull(9)?.hourLabel,
-                    hourly.lastOrNull()?.hourLabel
-                )
+                val labels = if (useMinutely) {
+                    listOfNotNull(
+                        minutelyRain.getOrNull(0)?.timeLabel,
+                        minutelyRain.getOrNull(4)?.timeLabel,
+                        minutelyRain.getOrNull(8)?.timeLabel,
+                        minutelyRain.lastOrNull()?.timeLabel
+                    ).distinct()
+                } else {
+                    listOfNotNull(
+                        hourly.getOrNull(0)?.hourLabel,
+                        hourly.getOrNull(3)?.hourLabel,
+                        hourly.getOrNull(6)?.hourLabel,
+                        hourly.getOrNull(9)?.hourLabel,
+                        hourly.lastOrNull()?.hourLabel
+                    )
+                }
                 labels.forEach { label ->
                     Text(
                         text = label,
