@@ -309,25 +309,25 @@ fun AtmosphericBackground(
             )
         )
 
-        // 2. Daytime volumetric sun + rotating crepuscular god-rays + tilt-reactive lens bokeh
+        // 2. Daytime volumetric sun glow + soft crepuscular god-rays + tilt-reactive lens bokeh
         if (isDay && category in setOf(WeatherCategory.CLEAR, WeatherCategory.PARTLY_CLOUDY)) {
-            val sunPos = Offset(size.width * 0.80f - px * 0.7f, size.height * 0.11f - py * 0.6f)
-            val pulse = if (animate) 1f + 0.035f * sin(t * 0.42f) else 1f
+            val sunPos = Offset(size.width * 0.86f - px * 0.7f, size.height * 0.03f - py * 0.6f)
+            val pulse = if (animate) 1f + 0.03f * sin(t * 0.42f) else 1f
             val rayStrength = if (category == WeatherCategory.CLEAR) 1f else 0.55f
 
-            // Broad solar corona bloom
+            // Broad soft solar corona bloom (no hard circle behind top-right action icons)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFFFFFCE6).copy(alpha = 0.58f * rayStrength),
-                        Color(0xFFFFE7A8).copy(alpha = 0.22f * rayStrength),
-                        Color(0xFFFFC978).copy(alpha = 0.06f * rayStrength),
+                        Color(0xFFFFFCE6).copy(alpha = 0.44f * rayStrength),
+                        Color(0xFFFFE7A8).copy(alpha = 0.18f * rayStrength),
+                        Color(0xFFFFC978).copy(alpha = 0.05f * rayStrength),
                         Color.Transparent
                     ),
                     center = sunPos,
-                    radius = size.width * 0.88f * pulse
+                    radius = size.width * 0.90f * pulse
                 ),
-                radius = size.width * 0.88f * pulse,
+                radius = size.width * 0.90f * pulse,
                 center = sunPos
             )
 
@@ -357,13 +357,6 @@ fun AtmosphericBackground(
                     )
                 )
             }
-
-            // Crisp solar core
-            drawCircle(
-                color = Color(0xFFFFFEF4).copy(alpha = 0.72f * rayStrength),
-                radius = 18.dp.toPx() * pulse,
-                center = sunPos
-            )
 
             // Subtle lens flare bokeh orbs opposite the sun reacting to phone tilt
             val screenCenter = Offset(size.width * 0.5f, size.height * 0.45f)

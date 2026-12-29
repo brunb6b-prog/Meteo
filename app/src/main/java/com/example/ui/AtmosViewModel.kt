@@ -130,6 +130,14 @@ class AtmosViewModel(
             initialValue = emptyList()
         )
 
+    val cachedSnapshots: StateFlow<Map<String, com.example.domain.model.WeatherSnapshot>> =
+        repository.cachedSnapshotsByLocationId
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyMap()
+            )
+
     val preventiveAlerts: StateFlow<List<PreventiveAlert>> = combine(
         _forecastState,
         preferences
@@ -250,6 +258,27 @@ class AtmosViewModel(
             _searchState.value = SearchUiState()
             searchQueryFlow.value = ""
             loadWeatherFor(location, showLoadingIfEmpty = true)
+        }
+    }
+
+    /**
+     * Switches the active city without mutating Room ordering so HorizontalPager
+     * stays completely stable during swipes and dot taps.
+     */
+    fun switchToSavedLocation(location: WeatherLocation) {
+        if (_activeLocation.value?.id == location.id) return
+        viewModelScope.launch {
+            preferencesStore.setSelectedLocationId(location.id)
+            _activeLocation.value = location
+            _searchState.value = SearchUiState()
+            searchQueryFlow.value = ""
+            val cached = cachedSnapshots.value[location.id]
+            if (cached != null) {
+                _forecastState.value = ForecastUiState.Success(cached, isRefreshing = true)
+                loadWeatherFor(location, showLoadingIfEmpty = false)
+            } else {
+                loadWeatherFor(location, showLoadingIfEmpty = true)
+            }
         }
     }
 

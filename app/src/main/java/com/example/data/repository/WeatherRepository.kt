@@ -88,6 +88,29 @@ class WeatherRepository(
         }
     }
 
+    val cachedSnapshotsByLocationId: Flow<Map<String, WeatherSnapshot>> = combine(
+        dao.observeSavedLocations(),
+        dao.observeAllSnapshots()
+    ) { locations, snapshots ->
+        val snapMap = snapshots.associateBy { it.locationKey }
+        buildMap {
+            for (entity in locations) {
+                val key = WeatherSecurityValidator.locationKey(entity.latitude, entity.longitude)
+                val cached = snapMap[key] ?: continue
+                val parsed = runCatching {
+                    snapshotAdapter.fromJson(cached.payloadJson)
+                }.getOrNull() ?: continue
+                put(
+                    entity.id,
+                    parsed.copy(
+                        location = entity.toDomain(),
+                        isFromCache = true
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun ensureDefaultLocation(): WeatherLocation = withContext(Dispatchers.IO) {
         val saved = dao.getSavedLocations()
         if (saved.isNotEmpty()) {
@@ -106,6 +129,7 @@ class WeatherRepository(
             }
             val safeName = WeatherSecurityValidator.sanitizeFeedText(location.name, 80)
                 .ifBlank { "Localização" }
+            val existing = dao.getSavedLocations().firstOrNull { it.id == location.id }
             val entity = SavedLocationEntity(
                 id = location.id,
                 name = safeName,
@@ -116,8 +140,8 @@ class WeatherRepository(
                 longitude = location.longitude,
                 timezone = location.timezone.take(64).ifBlank { "auto" },
                 isFromGps = location.isFromGps,
-                isPrimary = makePrimary,
-                addedAtEpochMs = System.currentTimeMillis()
+                isPrimary = if (makePrimary) true else (existing?.isPrimary ?: false),
+                addedAtEpochMs = existing?.addedAtEpochMs ?: System.currentTimeMillis()
             )
             dao.upsertLocation(entity)
             if (makePrimary) {

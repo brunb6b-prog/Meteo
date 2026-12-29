@@ -628,14 +628,13 @@ fun TodayScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(palette.skyTop.copy(alpha = 0.86f))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.skyTop.copy(alpha = 0.94f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
                             .clickable {
                                 scope.launch { listState.animateScrollToItem(0) }
                             }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1145,13 +1144,13 @@ private fun AppleDailyForecastModule(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (idx == 0) "Hoje" else day.dayLabel.take(4),
+                        text = formatShortPortugueseDay(idx, day.dayLabel),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Medium
                         ),
                         color = Color.White,
                         maxLines = 1,
-                        modifier = Modifier.width(52.dp)
+                        modifier = Modifier.width(64.dp)
                     )
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1441,11 +1440,11 @@ private fun AppleRainTotalTile(
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = if (rainProb >= 25) "Chance máxima de $rainProb% nas próximas horas."
-                else "Baixa probabilidade de chuva hoje.",
+                text = if (rainProb >= 25) "Máx. de $rainProb% nas próximas horas."
+                else "Baixa probabilidade hoje.",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.74f),
-                maxLines = 2
+                color = Color.White.copy(alpha = 0.78f),
+                maxLines = 3
             )
         }
     }
@@ -1465,7 +1464,7 @@ private fun AppleFeelsLikeTile(
         diff <= -2 -> "O vento deixa a sensação mais fresca."
         else -> "Semelhante à temperatura real."
     }
-    AppleWeatherCard(palette = palette, modifier = modifier.height(152.dp)) {
+    AppleWeatherCard(palette = palette, modifier = modifier.height(164.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AppleSectionHeader(icon = Icons.Rounded.Thermostat, label = "Sensação")
             Spacer(modifier = Modifier.height(8.dp))
@@ -1493,7 +1492,7 @@ private fun AppleHumidityTile(
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier
 ) {
-    AppleWeatherCard(palette = palette, modifier = modifier.height(152.dp)) {
+    AppleWeatherCard(palette = palette, modifier = modifier.height(164.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AppleSectionHeader(icon = Icons.Rounded.Opacity, label = "Umidade")
             Spacer(modifier = Modifier.height(8.dp))
@@ -1525,7 +1524,7 @@ private fun AppleVisibilityTile(
         visibilityKm >= 5 -> "Boa visibilidade no momento."
         else -> "Reduzida por névoa ou chuva."
     }
-    AppleWeatherCard(palette = palette, modifier = modifier.height(156.dp)) {
+    AppleWeatherCard(palette = palette, modifier = modifier.height(166.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AppleSectionHeader(icon = Icons.Rounded.Visibility, label = "Visibilidade")
             Spacer(modifier = Modifier.height(8.dp))
@@ -1554,7 +1553,7 @@ private fun ApplePressureTile(
 ) {
     val valueText = if (unit == PressureUnit.MMHG) "${(pressureHpa * 0.750062).roundToInt()}" else "${pressureHpa.roundToInt()}"
     val unitStr = if (unit == PressureUnit.MMHG) "mmHg" else "hPa"
-    AppleWeatherCard(palette = palette, modifier = modifier.height(156.dp)) {
+    AppleWeatherCard(palette = palette, modifier = modifier.height(166.dp)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -1686,6 +1685,22 @@ private fun computeSunProgress(sunrise: String, sunset: String): Float {
     val end = parseMinutes(sunset) ?: 1080
     if (end <= start) return 0.5f
     return ((now - start).toFloat() / (end - start).toFloat()).coerceIn(0.03f, 0.97f)
+}
+
+private fun formatShortPortugueseDay(idx: Int, rawLabel: String): String {
+    if (idx == 0) return "Hoje"
+    val clean = rawLabel.trim().lowercase()
+    return when {
+        clean.startsWith("aman") -> "Amanhã"
+        clean.startsWith("seg") -> "Seg."
+        clean.startsWith("ter") -> "Ter."
+        clean.startsWith("qua") -> "Qua."
+        clean.startsWith("qui") -> "Qui."
+        clean.startsWith("sex") -> "Sex."
+        clean.startsWith("sáb") || clean.startsWith("sab") -> "Sáb."
+        clean.startsWith("dom") -> "Dom."
+        else -> rawLabel.replaceFirstChar { it.uppercase() }.take(6)
+    }
 }
 
 private fun parseMinutes(hhmm: String): Int? {

@@ -84,18 +84,18 @@ object AstronomicalAndLifestyle {
         return listOf(
             LifestyleTip(
                 icon = LifestyleIcon.CAR_WASH,
-                title = if (maxRainProb < 35 && totalRain < 1.0) "Bom para lavar o carro" else "Melhor adiar lavagem",
+                title = if (maxRainProb < 35 && totalRain < 1.0) "Lavar o carro" else "Adiar lavagem",
                 subtitle = if (maxRainProb < 35) "Pouca chance de chuva nas próximas 24h" else "Chuva prevista ($maxRainProb%)",
                 isPositive = maxRainProb < 35 && totalRain < 1.0
             ),
             LifestyleTip(
                 icon = LifestyleIcon.WORKOUT,
                 title = when {
-                    hasStorm -> "Evite treino na rua"
-                    aqi > 70 -> "Prefira local fechado"
+                    hasStorm -> "Evitar rua"
+                    aqi > 70 -> "Treino coberto"
                     maxRainProb >= 60 -> "Atenção à chuva"
-                    cur.feelsLikeC >= 33 -> "Hidrate-se ao treinar"
-                    else -> "Ótimo para treinar"
+                    cur.feelsLikeC >= 33 -> "Hidrate-se bem"
+                    else -> "Bom p/ treinar"
                 },
                 subtitle = when {
                     aqi > 70 -> "Qualidade do ar reduzida"
@@ -107,10 +107,10 @@ object AstronomicalAndLifestyle {
             LifestyleTip(
                 icon = LifestyleIcon.TRAFFIC,
                 title = when {
-                    cur.visibilityKm < 3.0 -> "Neblina no trânsito"
-                    hasStorm -> "Atenção redobrada"
-                    maxRainProb >= 60 -> "Pista pode ficar molhada"
-                    else -> "Boas condições"
+                    cur.visibilityKm < 3.0 -> "Neblina na via"
+                    hasStorm -> "Trânsito alerta"
+                    maxRainProb >= 60 -> "Pista molhada"
+                    else -> "Boa direção"
                 },
                 subtitle = "Visibilidade de ${cur.visibilityKm.roundToInt()} km",
                 isPositive = cur.visibilityKm >= 5.0 && !hasStorm && maxRainProb < 60
@@ -118,9 +118,9 @@ object AstronomicalAndLifestyle {
             LifestyleTip(
                 icon = LifestyleIcon.SUN_CARE,
                 title = when {
-                    uvPeak >= 8 -> "Proteção solar alta"
-                    uvPeak >= 5 -> "Use filtro solar"
-                    else -> "Sol moderado/fraco"
+                    uvPeak >= 8 -> "UV muito alto"
+                    uvPeak >= 5 -> "Use protetor"
+                    else -> "Sol moderado"
                 },
                 subtitle = "Índice UV máx. ${uvPeak.roundToInt()}",
                 isPositive = uvPeak < 6
@@ -135,9 +135,9 @@ object AstronomicalAndLifestyle {
                 icon = LifestyleIcon.CLOTHING,
                 title = when {
                     cur.feelsLikeC >= 28 -> "Roupas leves"
-                    cur.feelsLikeC >= 20 -> "Visual confortável"
-                    cur.feelsLikeC >= 14 -> "Leve um casaco"
-                    else -> "Agasalho reforçado"
+                    cur.feelsLikeC >= 20 -> "Roupa leve"
+                    cur.feelsLikeC >= 14 -> "Leve casaco"
+                    else -> "Agasalho"
                 },
                 subtitle = if (today != null) {
                     "Variação de ${(today.tempMaxC - today.tempMinC).roundToInt()}° hoje"

@@ -122,6 +122,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     val activeAlertCount by viewModel.activeAlertCount.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val savedCities by viewModel.savedCities.collectAsStateWithLifecycle()
+    val cachedSnapshots by viewModel.cachedSnapshots.collectAsStateWithLifecycle()
     val activeLocation by viewModel.activeLocation.collectAsStateWithLifecycle()
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val isLocating by viewModel.isLocating.collectAsStateWithLifecycle()
@@ -413,57 +414,87 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                 pageCount = { savedCities.size }
                                             )
                                             LaunchedEffect(activeIdx) {
-                                                if (pagerState.currentPage != activeIdx && activeIdx < savedCities.size) {
+                                                if (!pagerState.isScrollInProgress &&
+                                                    pagerState.currentPage != activeIdx &&
+                                                    activeIdx < savedCities.size
+                                                ) {
                                                     pagerState.animateScrollToPage(activeIdx)
                                                 }
                                             }
-                                            LaunchedEffect(pagerState, savedCities) {
+                                            LaunchedEffect(pagerState) {
                                                 snapshotFlow { pagerState.settledPage }.collect { page ->
                                                     val targetCity = savedCities.getOrNull(page)?.location
                                                     if (targetCity != null && targetCity.id != activeLocation?.id) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        viewModel.selectLocation(targetCity)
+                                                        viewModel.switchToSavedLocation(targetCity)
                                                     }
                                                 }
                                             }
                                             HorizontalPager(
                                                 state = pagerState,
+                                                key = { page -> savedCities.getOrNull(page)?.location?.id ?: "page_$page" },
                                                 beyondViewportPageCount = 1,
                                                 modifier = Modifier.fillMaxSize()
                                             ) { page ->
                                                 val pageSummary = savedCities.getOrNull(page)
-                                                if (pageSummary != null && pageSummary.location.id == activeLocation?.id) {
+                                                val isActivePage = pageSummary != null &&
+                                                    pageSummary.location.id == activeLocation?.id
+                                                val pageUiState = when {
+                                                    isActivePage -> forecastState
+                                                    pageSummary != null -> {
+                                                        val snap = cachedSnapshots[pageSummary.location.id]
+                                                        if (snap != null) {
+                                                            ForecastUiState.Success(snap)
+                                                        } else {
+                                                            null
+                                                        }
+                                                    }
+                                                    else -> null
+                                                }
+                                                if (pageSummary != null && pageUiState != null) {
+                                                    val pagePalette = if (pageUiState is ForecastUiState.Success) {
+                                                        val pCat = WeatherCodeMapper.toCategory(pageUiState.snapshot.current.weatherCode)
+                                                        remember(pCat, pageUiState.snapshot.current.isDay, pageUiState.snapshot.current.temperatureC) {
+                                                            AtmospherePalettes.resolve(
+                                                                category = pCat,
+                                                                isDay = pageUiState.snapshot.current.isDay,
+                                                                temperatureC = pageUiState.snapshot.current.temperatureC
+                                                            )
+                                                        }
+                                                    } else palette
                                                     TodayScreen(
-                                                        uiState = forecastState,
-                                                        officialAlerts = officialAlertsState.alerts,
-                                                        preventiveAlerts = preventiveAlerts,
+                                                        uiState = pageUiState,
+                                                        officialAlerts = if (isActivePage) officialAlertsState.alerts else emptyList(),
+                                                        preventiveAlerts = if (isActivePage) preventiveAlerts else emptyList(),
                                                         preferences = preferences,
-                                                        palette = palette,
+                                                        palette = pagePalette,
                                                         onRefresh = viewModel::refreshCurrent,
                                                         onOpenCities = { currentTab = AtmosDestination.CITIES },
                                                         onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
                                                         onOpenForecast = { currentTab = AtmosDestination.FORECAST },
                                                         onOpenSettings = { showSettings = true },
                                                         savedCities = savedCities,
-                                                        onSelectLocation = { loc -> viewModel.selectLocation(loc) },
+                                                        onSelectLocation = { loc -> viewModel.switchToSavedLocation(loc) },
                                                         onShareWeather = { snap ->
                                                             scope.launch {
                                                                 val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
                                                                     context = context,
                                                                     snapshot = snap,
                                                                     tempUnit = preferences.temperatureUnit,
-                                                                    palette = palette
+                                                                    palette = pagePalette
                                                                 )
                                                                 if (!ok) {
                                                                     viewModel.showStatusMessage("Não foi possível compartilhar agora.")
                                                                 }
                                                             }
                                                         },
-                                                        availableUpdate = availableUpdate,
-                                                        showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
+                                                        availableUpdate = if (isActivePage) availableUpdate else null,
+                                                        showUpdateBanner = isActivePage && availableUpdate != null && !updateBannerDismissed,
                                                         onOpenUpdateDialog = viewModel::openUpdateDialog,
                                                         onDismissUpdateBanner = viewModel::dismissUpdateBanner,
-                                                        onScrollProgressChanged = { scrollDimFraction.floatValue = it }
+                                                        onScrollProgressChanged = {
+                                                            if (isActivePage) scrollDimFraction.floatValue = it
+                                                        }
                                                     )
                                                 } else if (pageSummary != null) {
                                                     SwipeCityPreviewPage(
@@ -575,7 +606,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                 palette = palette,
                                 onSelectCity = { loc ->
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.selectLocation(loc)
+                                    viewModel.switchToSavedLocation(loc)
                                     currentTab = AtmosDestination.TODAY
                                 },
                                 onOpenAlerts = {
@@ -740,7 +771,7 @@ private fun AppleWeatherBottomBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(palette.skyBottom.copy(alpha = 0.80f))
+            .background(palette.skyTop.copy(alpha = 0.92f))
             .testTag("floating_bottom_nav")
     ) {
         Box(
