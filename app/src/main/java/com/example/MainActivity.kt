@@ -103,8 +103,10 @@ import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AlertsScreen
 import com.example.ui.screens.CitiesScreen
 import com.example.ui.screens.ForecastScreen
+import com.example.ui.screens.RadarScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayScreen
+import com.example.ui.audio.RememberAmbientWeatherAudio
 import com.example.ui.theme.AtmosAlertAmber
 import com.example.ui.theme.AtmosTheme
 
@@ -137,11 +139,16 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val updateBannerDismissed by viewModel.updateBannerDismissed.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
+    val radarTimeline by viewModel.radarTimeline.collectAsStateWithLifecycle()
+    val isLoadingRadar by viewModel.isLoadingRadar.collectAsStateWithLifecycle()
+    val nearbyNaturalEvents by viewModel.nearbyNaturalEvents.collectAsStateWithLifecycle()
+    val ambientAudioEnabled by viewModel.ambientAudioEnabled.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     var currentTab by remember { mutableStateOf(AtmosDestination.TODAY) }
     var showSettings by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showRadar by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -191,7 +198,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (!showSettings && !showAbout && currentTab != AtmosDestination.TODAY) {
+    if (!showSettings && !showAbout && !showRadar && currentTab != AtmosDestination.TODAY) {
         BackHandler { currentTab = AtmosDestination.TODAY }
     }
 
@@ -311,8 +318,13 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         atmosphereState.copy(enableRimFx = false)
     }
 
-    LaunchedEffect(currentTab, showSettings, showAbout) {
-        if (currentTab != AtmosDestination.TODAY || showSettings || showAbout) {
+    RememberAmbientWeatherAudio(
+        enabled = ambientAudioEnabled,
+        category = category
+    )
+
+    LaunchedEffect(currentTab, showSettings, showAbout, showRadar) {
+        if (currentTab != AtmosDestination.TODAY || showSettings || showAbout || showRadar) {
             scrollDimFraction.floatValue = 0f
         }
     }
@@ -370,13 +382,14 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                         val routeKey = when {
                             showAbout -> "about"
                             showSettings -> "settings"
+                            showRadar -> "radar"
                             else -> "tab_${currentTab.name}"
                         }
                         AnimatedContent(
                             targetState = routeKey,
                             transitionSpec = {
-                                val enteringSub = targetState == "settings" || targetState == "about"
-                                val leavingSub = initialState == "settings" || initialState == "about"
+                                val enteringSub = targetState == "settings" || targetState == "about" || targetState == "radar"
+                                val leavingSub = initialState == "settings" || initialState == "about" || initialState == "radar"
                                 if (enteringSub && !leavingSub) {
                                     (androidx.compose.animation.slideInVertically(
                                         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 320f)
@@ -394,7 +407,19 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                             },
                             label = "atmosScreen"
                         ) { key ->
-                            if (key == "about") {
+                            if (key == "radar") {
+                                val loc = activeLocation
+                                RadarScreen(
+                                    cityName = loc?.name ?: "Radar",
+                                    latitude = loc?.latitude ?: -15.79,
+                                    longitude = loc?.longitude ?: -47.88,
+                                    timeline = radarTimeline,
+                                    isLoading = isLoadingRadar,
+                                    repository = viewModel.radarTileRepository,
+                                    onRefreshRadar = { viewModel.refreshRadar(forceRefresh = true) },
+                                    onBack = { showRadar = false }
+                                )
+                            } else if (key == "about") {
                                 AboutScreen(
                                     palette = palette,
                                     reducedMotion = preferences.reducedMotion,
@@ -534,7 +559,12 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                             onDismissUpdateBanner = viewModel::dismissUpdateBanner,
                                                             onScrollProgressChanged = {
                                                                 if (isActivePage) scrollDimFraction.floatValue = it
-                                                            }
+                                                            },
+                                                            radarTimeline = radarTimeline,
+                                                            radarRepository = viewModel.radarTileRepository,
+                                                            onOpenRadar = { showRadar = true },
+                                                            ambientAudioEnabled = ambientAudioEnabled,
+                                                            onToggleAmbientAudio = viewModel::toggleAmbientAudio
                                                         )
                                                     }
                                                 } else if (pageSummary != null) {
@@ -575,7 +605,12 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                 showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
                                                 onOpenUpdateDialog = viewModel::openUpdateDialog,
                                                 onDismissUpdateBanner = viewModel::dismissUpdateBanner,
-                                                onScrollProgressChanged = { scrollDimFraction.floatValue = it }
+                                                onScrollProgressChanged = { scrollDimFraction.floatValue = it },
+                                                radarTimeline = radarTimeline,
+                                                radarRepository = viewModel.radarTileRepository,
+                                                onOpenRadar = { showRadar = true },
+                                                ambientAudioEnabled = ambientAudioEnabled,
+                                                onToggleAmbientAudio = viewModel::toggleAmbientAudio
                                             )
                                         }
                                     }
@@ -604,7 +639,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                 preventiveAlerts = preventiveAlerts,
                                                 notificationsEnabled = preferences.alertThresholds.notificationsEnabled,
                                                 palette = palette,
-                                                onConfigureAlerts = { showSettings = true }
+                                                onConfigureAlerts = { showSettings = true },
+                                                naturalEvents = nearbyNaturalEvents
                                             )
                                         }
                                     }
@@ -638,7 +674,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                         }
 
                         // Apple Weather 3-slot bottom toolbar (Alerts bell | live city pager dots | Cities list)
-                        if (!isWideScreen && !showSettings && !showAbout && currentTab != AtmosDestination.CITIES) {
+                        if (!isWideScreen && !showSettings && !showAbout && !showRadar && currentTab != AtmosDestination.CITIES) {
                             AppleWeatherBottomBar(
                                 currentTab = currentTab,
                                 savedCities = savedCities,

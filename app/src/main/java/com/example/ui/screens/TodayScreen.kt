@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Brightness2
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -98,6 +100,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.repository.AppUpdateInfo
+import com.example.data.repository.RadarTileRepository
+import com.example.data.repository.RadarTimeline
 import com.example.domain.model.AlertSeverity
 import com.example.domain.model.AstronomicalAndLifestyle
 import com.example.domain.model.CitySummary
@@ -122,6 +126,7 @@ import com.example.domain.model.WindUnit
 import com.example.ui.components.AppleCompassDial
 import com.example.ui.components.ApplePressureGauge
 import com.example.ui.components.AppleSectionHeader
+import com.example.ui.components.AppleRainRadarCard
 import com.example.ui.components.AppleSpectrumSlider
 import com.example.ui.components.AppleSunArcGraph
 import com.example.ui.components.AppleTempRangeBar
@@ -162,7 +167,12 @@ fun TodayScreen(
     showUpdateBanner: Boolean = false,
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateBanner: () -> Unit = {},
-    onScrollProgressChanged: (Float) -> Unit = {}
+    onScrollProgressChanged: (Float) -> Unit = {},
+    radarTimeline: RadarTimeline? = null,
+    radarRepository: RadarTileRepository? = null,
+    onOpenRadar: () -> Unit = {},
+    ambientAudioEnabled: Boolean = false,
+    onToggleAmbientAudio: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val motionAllowed = remember(preferences.reducedMotion, context) {
@@ -338,6 +348,8 @@ fun TodayScreen(
                                 canShare = true,
                                 isRefreshing = uiState.isRefreshing,
                                 hasUpdate = availableUpdate != null,
+                                ambientAudioEnabled = ambientAudioEnabled,
+                                onToggleAmbientAudio = onToggleAmbientAudio,
                                 onShareClick = { onShareWeather(snapshot) },
                                 onRefreshClick = onRefresh,
                                 onSettingsClick = onOpenSettings
@@ -429,6 +441,22 @@ fun TodayScreen(
                                 reducedMotion = preferences.reducedMotion,
                                 onClick = onOpenForecast
                             )
+                        }
+
+                        // Live animated RainViewer + CARTO precipitation radar preview
+                        if (radarRepository != null) {
+                            item(key = "rain_radar_preview") {
+                                AppleRainRadarCard(
+                                    latitude = snapshot.location.latitude,
+                                    longitude = snapshot.location.longitude,
+                                    cityName = snapshot.location.name,
+                                    timeline = radarTimeline,
+                                    repository = radarRepository,
+                                    palette = palette,
+                                    reducedMotion = preferences.reducedMotion,
+                                    onOpenFullRadar = onOpenRadar
+                                )
+                            }
                         }
 
                         // Square 2-Column Bento Grid in Apple Weather order
@@ -670,7 +698,9 @@ private fun SkyTopActions(
     hasUpdate: Boolean,
     onShareClick: () -> Unit,
     onRefreshClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    ambientAudioEnabled: Boolean = false,
+    onToggleAmbientAudio: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -679,6 +709,20 @@ private fun SkyTopActions(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (canShare && onToggleAmbientAudio != null) {
+            IconButton(
+                onClick = onToggleAmbientAudio,
+                modifier = Modifier.testTag("toggle_ambient_audio_button")
+            ) {
+                Icon(
+                    imageVector = if (ambientAudioEnabled) Icons.AutoMirrored.Rounded.VolumeUp
+                    else Icons.AutoMirrored.Rounded.VolumeOff,
+                    contentDescription = if (ambientAudioEnabled) "Desativar som ambiente" else "Ativar som ambiente",
+                    tint = if (ambientAudioEnabled) Color(0xFF8FD4FF) else Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
         if (canShare) {
             IconButton(
                 onClick = onShareClick,

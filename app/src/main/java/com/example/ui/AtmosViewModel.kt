@@ -10,6 +10,10 @@ import com.example.data.repository.AppUpdateCheckResult
 import com.example.data.repository.AppUpdateChecker
 import com.example.data.repository.AppUpdateInfo
 import com.example.data.repository.LocationProvider
+import com.example.data.repository.NaturalEventItem
+import com.example.data.repository.NaturalEventsRepository
+import com.example.data.repository.RadarTileRepository
+import com.example.data.repository.RadarTimeline
 import com.example.data.repository.WeatherRepository
 import com.example.domain.model.AlertSeverity
 import com.example.domain.model.AlertThresholds
@@ -70,7 +74,9 @@ class AtmosViewModel(
     private val preferencesStore: AtmosPreferencesStore,
     private val locationProvider: LocationProvider,
     private val notifier: AtmosNotifier,
-    private val updateChecker: AppUpdateChecker = AppUpdateChecker()
+    private val updateChecker: AppUpdateChecker = AppUpdateChecker(),
+    val radarTileRepository: RadarTileRepository = RadarTileRepository(),
+    private val naturalEventsRepository: NaturalEventsRepository = NaturalEventsRepository()
 ) : AndroidViewModel(application) {
 
     constructor(application: Application) : this(
@@ -79,7 +85,9 @@ class AtmosViewModel(
         preferencesStore = AtmosPreferencesStore(application),
         locationProvider = LocationProvider(application),
         notifier = AtmosNotifier(application),
-        updateChecker = AppUpdateChecker()
+        updateChecker = AppUpdateChecker(),
+        radarTileRepository = RadarTileRepository(),
+        naturalEventsRepository = NaturalEventsRepository()
     )
 
     private val _forecastState = MutableStateFlow<ForecastUiState>(ForecastUiState.Loading)
@@ -111,6 +119,18 @@ class AtmosViewModel(
 
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _radarTimeline = MutableStateFlow<RadarTimeline?>(null)
+    val radarTimeline: StateFlow<RadarTimeline?> = _radarTimeline.asStateFlow()
+
+    private val _isLoadingRadar = MutableStateFlow(false)
+    val isLoadingRadar: StateFlow<Boolean> = _isLoadingRadar.asStateFlow()
+
+    private val _nearbyNaturalEvents = MutableStateFlow<List<NaturalEventItem>>(emptyList())
+    val nearbyNaturalEvents: StateFlow<List<NaturalEventItem>> = _nearbyNaturalEvents.asStateFlow()
+
+    private val _ambientAudioEnabled = MutableStateFlow(false)
+    val ambientAudioEnabled: StateFlow<Boolean> = _ambientAudioEnabled.asStateFlow()
 
     private val searchQueryFlow = MutableStateFlow("")
     private var lastNotifiedAlertKey: String? = null
@@ -253,10 +273,27 @@ class AtmosViewModel(
         _updateBannerDismissed.value = true
     }
 
+    fun toggleAmbientAudio() {
+        _ambientAudioEnabled.value = !_ambientAudioEnabled.value
+    }
+
+    fun refreshRadar(forceRefresh: Boolean = true) {
+        if (_isLoadingRadar.value) return
+        viewModelScope.launch {
+            _isLoadingRadar.value = true
+            try {
+                _radarTimeline.value = radarTileRepository.getRadarTimeline(forceRefresh = forceRefresh)
+            } finally {
+                _isLoadingRadar.value = false
+            }
+        }
+    }
+
     fun refreshCurrent() {
         val current = _activeLocation.value ?: return
         repository.resetNetworkBreakers()
         loadWeatherFor(current, showLoadingIfEmpty = false, forceRefresh = true)
+        refreshRadar(forceRefresh = true)
         checkForAppUpdateIfStale(maxAgeMs = 60_000L)
     }
 
@@ -517,6 +554,24 @@ class AtmosViewModel(
                     sourceLabel = officialResult.sourceLabel,
                     fetchedAtEpochMs = officialResult.fetchedAtEpochMs
                 )
+            }
+
+            launch {
+                _nearbyNaturalEvents.value = naturalEventsRepository.getNearbyEvents(
+                    latitude = location.latitude,
+                    longitude = location.longitude
+                )
+            }
+
+            launch {
+                if (_radarTimeline.value == null || forceRefresh) {
+                    _isLoadingRadar.value = true
+                    try {
+                        _radarTimeline.value = radarTileRepository.getRadarTimeline(forceRefresh = forceRefresh)
+                    } finally {
+                        _isLoadingRadar.value = false
+                    }
+                }
             }
 
             repository.fetchWeather(location, activeModel, forceRefresh = forceRefresh)

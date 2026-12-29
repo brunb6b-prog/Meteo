@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
@@ -75,7 +76,8 @@ fun AlertsScreen(
     notificationsEnabled: Boolean,
     palette: AtmosphericPalette,
     onConfigureAlerts: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    naturalEvents: List<com.example.data.repository.NaturalEventItem> = emptyList()
 ) {
     val context = LocalContext.current
 
@@ -378,6 +380,75 @@ fun AlertsScreen(
                                 modifier = Modifier.testTag("enable_alert_notifications_cta")
                             ) {
                                 Text("Ativar")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // LEVEL 2.5: Global Natural Events near active city (NASA EONET)
+            if (naturalEvents.isNotEmpty()) {
+                item(key = "natural_events_header") {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionBadgeHeader(
+                        numberLabel = "Satélite",
+                        title = "Eventos naturais próximos",
+                        subtitle = "Ocorrências ativas em até 950 km da região",
+                        accent = AtmosAlertCoral,
+                        palette = palette
+                    )
+                }
+
+                itemsIndexed(
+                    naturalEvents,
+                    key = { index, ev -> "nat_ev_${ev.id}_$index" }
+                ) { _, event ->
+                    LiquidGlassCard(
+                        palette = palette,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("natural_event_${event.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (event.categoryId.equals("wildfires", ignoreCase = true)) {
+                                    Icons.Rounded.LocalFireDepartment
+                                } else {
+                                    Icons.Rounded.Public
+                                },
+                                contentDescription = null,
+                                tint = AtmosAlertCoral,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = event.categoryLabel.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = AtmosAlertCoral
+                                    )
+                                    Text(
+                                        text = "${event.distanceKm} km · ${event.dateLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.textPrimary
+                                )
                             }
                         }
                     }

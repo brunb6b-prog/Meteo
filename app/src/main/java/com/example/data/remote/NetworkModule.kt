@@ -74,4 +74,22 @@ object NetworkModule {
     val appUpdateApi: AppUpdateApi by lazy {
         buildRetrofit("https://api.github.com/", alertsOkHttpClient).create(AppUpdateApi::class.java)
     }
+
+    val rainViewerApi: RainViewerApi by lazy {
+        buildRetrofit("https://api.rainviewer.com/", alertsOkHttpClient).create(RainViewerApi::class.java)
+    }
+
+    val nasaEonetApi: NasaEonetApi by lazy {
+        buildRetrofit("https://eonet.gsfc.nasa.gov/", alertsOkHttpClient).create(NasaEonetApi::class.java)
+    }
+
+    val tileOkHttpClient: OkHttpClient by lazy {
+        baseOkHttpClient.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .followRedirects(true)
+            .build()
+    }
 }

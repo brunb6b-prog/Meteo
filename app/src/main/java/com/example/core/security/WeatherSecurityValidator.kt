@@ -25,14 +25,24 @@ object WeatherSecurityValidator {
         "windy.com",
         "www.windy.com",
         "github.com",
-        "api.github.com"
+        "api.github.com",
+        "rainviewer.com",
+        "api.rainviewer.com",
+        "tilecache.rainviewer.com",
+        "basemaps.cartocdn.com",
+        "eonet.gsfc.nasa.gov",
+        "nasa.gov"
     )
 
     private val ALLOWED_RADAR_HOSTS = setOf(
         "www.windy.com",
         "windy.com",
         "portal.inmet.gov.br",
-        "www.weather.gov"
+        "www.weather.gov",
+        "rainviewer.com",
+        "api.rainviewer.com",
+        "tilecache.rainviewer.com",
+        "basemaps.cartocdn.com"
     )
 
     /**
