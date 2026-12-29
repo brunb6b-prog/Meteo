@@ -1,11 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,10 +15,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -64,6 +59,7 @@ fun AppleWeatherCard(
     shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     contentPadding: PaddingValues = PaddingValues(16.dp),
     reducedMotion: Boolean = false,
+    showRimFx: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -75,6 +71,24 @@ fun AppleWeatherCard(
         label = "awCardScale"
     )
     val haptic = LocalHapticFeedback.current
+    val bgBrush = remember(palette) {
+        Brush.verticalGradient(
+            colors = listOf(
+                palette.cardBg.copy(alpha = (palette.cardBg.alpha * 1.12f).coerceAtMost(0.65f)),
+                palette.cardBg
+            )
+        )
+    }
+    val borderBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.08f)
+            )
+        )
+    }
+
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -84,25 +98,8 @@ fun AppleWeatherCard(
                 }
             }
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        palette.cardBg.copy(alpha = (palette.cardBg.alpha * 1.12f).coerceAtMost(0.65f)),
-                        palette.cardBg
-                    )
-                )
-            )
-            .border(
-                width = 0.7.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.34f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.08f)
-                    )
-                ),
-                shape = shape
-            )
+            .background(bgBrush)
+            .border(width = 0.7.dp, brush = borderBrush, shape = shape)
             .let { m ->
                 if (onClick != null) {
                     m.clickable(
@@ -117,12 +114,14 @@ fun AppleWeatherCard(
                 } else m
             }
     ) {
-        WeatherGlassRimOverlay(
-            seed = shape.hashCode(),
-            modifier = Modifier
-                .matchParentSize()
-                .align(Alignment.TopCenter)
-        )
+        if (showRimFx) {
+            WeatherGlassRimOverlay(
+                seed = 23,
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(Alignment.TopCenter)
+            )
+        }
         Box(
             modifier = Modifier.padding(contentPadding),
             content = content
@@ -179,53 +178,51 @@ fun AppleTempRangeBar(
         ((it - weekMinC) / weekSpan).toFloat().coerceIn(startFrac, endFrac)
     }
 
-    Canvas(modifier = modifier.height(10.dp)) {
-        val trackH = 4.5.dp.toPx()
-        val cy = size.height / 2f
-        val top = cy - trackH / 2f
-        val cr = CornerRadius(trackH / 2f, trackH / 2f)
+    Box(
+        modifier = modifier
+            .height(10.dp)
+            .drawWithCache {
+                val trackH = 4.5.dp.toPx()
+                val cy = size.height / 2f
+                val top = cy - trackH / 2f
+                val cr = CornerRadius(trackH / 2f, trackH / 2f)
+                val gradient = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFF56CCF2),
+                        Color(0xFF6CE5B1),
+                        Color(0xFFFFD84D),
+                        Color(0xFFFF9636)
+                    ),
+                    startX = 0f,
+                    endX = size.width
+                )
+                val segStart = startFrac * size.width
+                val segWidth = ((endFrac - startFrac) * size.width).coerceAtLeast(trackH * 2f)
+                val clampedStart = segStart.coerceAtMost((size.width - segWidth).coerceAtLeast(0f))
+                val dotOuterR = 5.dp.toPx()
+                val dotInnerR = 3.2.dp.toPx()
 
-        drawRoundRect(
-            color = Color.Black.copy(alpha = 0.18f),
-            topLeft = Offset(0f, top),
-            size = Size(size.width, trackH),
-            cornerRadius = cr
-        )
-
-        val segStart = startFrac * size.width
-        val segWidth = ((endFrac - startFrac) * size.width).coerceAtLeast(trackH * 2f)
-        val clampedStart = segStart.coerceAtMost((size.width - segWidth).coerceAtLeast(0f))
-
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFF56CCF2),
-                    Color(0xFF6CE5B1),
-                    Color(0xFFFFD84D),
-                    Color(0xFFFF9636)
-                ),
-                startX = 0f,
-                endX = size.width
-            ),
-            topLeft = Offset(clampedStart, top),
-            size = Size(segWidth, trackH),
-            cornerRadius = cr
-        )
-
-        if (currentFrac != null) {
-            val dotX = (currentFrac * size.width).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx())
-            drawCircle(
-                color = Color(0xFF1B3552),
-                radius = 5.dp.toPx(),
-                center = Offset(dotX, cy)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 3.2.dp.toPx(),
-                center = Offset(dotX, cy)
-            )
-        }
-    }
+                onDrawBehind {
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.18f),
+                        topLeft = Offset(0f, top),
+                        size = Size(size.width, trackH),
+                        cornerRadius = cr
+                    )
+                    drawRoundRect(
+                        brush = gradient,
+                        topLeft = Offset(clampedStart, top),
+                        size = Size(segWidth, trackH),
+                        cornerRadius = cr
+                    )
+                    if (currentFrac != null) {
+                        val dotX = (currentFrac * size.width).coerceIn(dotOuterR, size.width - dotOuterR)
+                        drawCircle(color = Color(0xFF1B3552), radius = dotOuterR, center = Offset(dotX, cy))
+                        drawCircle(color = Color.White, radius = dotInnerR, center = Offset(dotX, cy))
+                    }
+                }
+            }
+    )
 }
 
 @Composable
@@ -234,38 +231,41 @@ fun AppleSpectrumSlider(
     colors: List<Color>,
     modifier: Modifier = Modifier
 ) {
-    val animatedFrac by animateFloatAsState(
+    val animatedFrac = animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
         animationSpec = tween(600),
         label = "spectrumDot"
     )
-    Canvas(modifier = modifier.height(10.dp)) {
-        val trackH = 4.5.dp.toPx()
-        val cy = size.height / 2f
-        val top = cy - trackH / 2f
-        val cr = CornerRadius(trackH / 2f, trackH / 2f)
-        drawRoundRect(
-            brush = Brush.horizontalGradient(colors = colors),
-            topLeft = Offset(0f, top),
-            size = Size(size.width, trackH),
-            cornerRadius = cr
-        )
-        val dotX = (animatedFrac * size.width).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx())
-        drawCircle(
-            color = Color(0xFF0E2238),
-            radius = 5.dp.toPx(),
-            center = Offset(dotX, cy)
-        )
-        drawCircle(
-            color = Color.White,
-            radius = 3.2.dp.toPx(),
-            center = Offset(dotX, cy)
-        )
-    }
+    Box(
+        modifier = modifier
+            .height(10.dp)
+            .drawWithCache {
+                val trackH = 4.5.dp.toPx()
+                val cy = size.height / 2f
+                val top = cy - trackH / 2f
+                val cr = CornerRadius(trackH / 2f, trackH / 2f)
+                val brush = Brush.horizontalGradient(colors = colors, startX = 0f, endX = size.width)
+                val dotOuterR = 5.dp.toPx()
+                val dotInnerR = 3.2.dp.toPx()
+                onDrawBehind {
+                    drawRoundRect(
+                        brush = brush,
+                        topLeft = Offset(0f, top),
+                        size = Size(size.width, trackH),
+                        cornerRadius = cr
+                    )
+                    val dotX = (animatedFrac.value * size.width).coerceIn(dotOuterR, size.width - dotOuterR)
+                    drawCircle(color = Color(0xFF0E2238), radius = dotOuterR, center = Offset(dotX, cy))
+                    drawCircle(color = Color.White, radius = dotInnerR, center = Offset(dotX, cy))
+                }
+            }
+    )
 }
 
 /**
  * Iconic Apple Weather sine-wave sunrise/sunset horizon curve.
+ * Pre-caches curves via drawWithCache and reads the shared clock strictly inside draw scope
+ * — zero recompositions and zero per-frame Path/Brush allocations.
  */
 @Composable
 fun AppleSunArcGraph(
@@ -273,99 +273,89 @@ fun AppleSunArcGraph(
     isDay: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val animated by animateFloatAsState(
+    val animated = animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = tween(700),
         label = "sunArcProg"
     )
-    val inf = rememberInfiniteTransition(label = "sunPulse")
-    val pulse by inf.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sunAura"
-    )
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val horizonY = h * 0.62f
-        val amp = h * 0.42f
+    val atmosphere = LocalWeatherAtmosphere.current
+    val sharedClock = atmosphere.sharedClock
 
-        // Dashed full path
-        val fullPath = Path()
-        val steps = 48
-        for (i in 0..steps) {
-            val f = i.toFloat() / steps
-            val x = f * w
-            val y = horizonY + sin((f * 2.0 * PI) + PI * 0.5).toFloat() * amp
-            if (i == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
-        }
-        drawPath(
-            path = fullPath,
-            color = Color.White.copy(alpha = 0.28f),
-            style = Stroke(
+    Box(
+        modifier = modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            val horizonY = h * 0.62f
+            val amp = h * 0.42f
+
+            val fullPath = Path()
+            val steps = 40
+            for (i in 0..steps) {
+                val f = i.toFloat() / steps
+                val x = f * w
+                val y = horizonY + sin((f * 2.0 * PI) + PI * 0.5).toFloat() * amp
+                if (i == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
+            }
+            val dashStroke = Stroke(
                 width = 2.dp.toPx(),
                 cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
             )
-        )
 
-        // Bright lit daytime arch segment (middle half: 0.25..0.75)
-        val dayPath = Path()
-        val dStart = 0.25f
-        val dEnd = 0.75f
-        for (i in 0..32) {
-            val f = dStart + (i.toFloat() / 32f) * (dEnd - dStart)
-            val x = f * w
-            val y = horizonY + sin((f * 2.0 * PI) + PI * 0.5).toFloat() * amp
-            if (i == 0) dayPath.moveTo(x, y) else dayPath.lineTo(x, y)
+            val dayPath = Path()
+            val dStart = 0.25f
+            val dEnd = 0.75f
+            for (i in 0..24) {
+                val f = dStart + (i.toFloat() / 24f) * (dEnd - dStart)
+                val x = f * w
+                val y = horizonY + sin((f * 2.0 * PI) + PI * 0.5).toFloat() * amp
+                if (i == 0) dayPath.moveTo(x, y) else dayPath.lineTo(x, y)
+            }
+            val dayStroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+            val baseDotR = 4.4.dp.toPx()
+            val auraBaseR = 11.dp.toPx()
+
+            onDrawBehind {
+                drawPath(path = fullPath, color = Color.White.copy(alpha = 0.28f), style = dashStroke)
+                drawPath(path = dayPath, color = Color.White.copy(alpha = 0.85f), style = dayStroke)
+                drawLine(
+                    color = Color.White.copy(alpha = 0.45f),
+                    start = Offset(0f, horizonY),
+                    end = Offset(w, horizonY),
+                    strokeWidth = 1.dp.toPx()
+                )
+
+                val dotF = if (isDay) dStart + animated.value * (dEnd - dStart) else 0.12f
+                val dotX = dotF * w
+                val dotY = horizonY + sin((dotF * 2.0 * PI) + PI * 0.5).toFloat() * amp
+                if (isDay) {
+                    val t = sharedClock?.value ?: 0f
+                    val pulse = 1.0f + 0.18f * sin(t * 2.2f)
+                    drawCircle(
+                        color = Color(0xFFFFDC85).copy(alpha = 0.20f),
+                        radius = auraBaseR * pulse,
+                        center = Offset(dotX, dotY)
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFF5BD).copy(alpha = 0.36f),
+                        radius = auraBaseR * 0.62f * pulse,
+                        center = Offset(dotX, dotY)
+                    )
+                }
+                drawCircle(
+                    color = if (isDay) Color.White else Color.White.copy(alpha = 0.78f),
+                    radius = baseDotR,
+                    center = Offset(dotX, dotY)
+                )
+            }
         }
-        drawPath(
-            path = dayPath,
-            color = Color.White.copy(alpha = 0.85f),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Crisp horizon line
-        drawLine(
-            color = Color.White.copy(alpha = 0.45f),
-            start = Offset(0f, horizonY),
-            end = Offset(w, horizonY),
-            strokeWidth = 1.dp.toPx()
-        )
-
-        // Current solar dot on daytime arc or resting night arc
-        val dotF = if (isDay) dStart + animated * (dEnd - dStart) else 0.12f
-        val dotX = dotF * w
-        val dotY = horizonY + sin((dotF * 2.0 * PI) + PI * 0.5).toFloat() * amp
-        if (isDay) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFFFF5BD).copy(alpha = 0.55f),
-                        Color(0xFFFFDC85).copy(alpha = 0.22f),
-                        Color.Transparent
-                    ),
-                    center = Offset(dotX, dotY),
-                    radius = 12.dp.toPx() * pulse
-                ),
-                radius = 12.dp.toPx() * pulse,
-                center = Offset(dotX, dotY)
-            )
-        }
-        drawCircle(
-            color = if (isDay) Color.White else Color.White.copy(alpha = 0.78f),
-            radius = 4.4.dp.toPx(),
-            center = Offset(dotX, dotY)
-        )
-    }
+    )
 }
 
 /**
  * Full Apple Weather circular wind compass dial with centered speed readout.
+ * Pre-caches dial geometry and arrow Path; reads the shared clock strictly inside draw scope
+ * so it causes zero recompositions.
  */
 @Composable
 fun AppleCompassDial(
@@ -375,61 +365,76 @@ fun AppleCompassDial(
     size: Dp = 88.dp,
     modifier: Modifier = Modifier
 ) {
-    val animatedDeg by animateFloatAsState(
+    val animatedDeg = animateFloatAsState(
         targetValue = degrees.toFloat(),
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 140f),
         label = "awCompassDeg"
     )
-    val inf = rememberInfiniteTransition(label = "windSway")
-    val gustJitter by inf.animateFloat(
-        initialValue = -3.8f,
-        targetValue = 3.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "compassJitter"
-    )
+    val atmosphere = LocalWeatherAtmosphere.current
+    val sharedClock = atmosphere.sharedClock
+
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(size)) {
-            val r = this.size.minDimension / 2f
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val tickOuter = r - 3.dp.toPx()
-            for (i in 0 until 36) {
-                val angle = (i * 10.0) * PI / 180.0
-                val isMajor = i % 9 == 0
-                val inner = if (isMajor) tickOuter - 6.dp.toPx() else tickOuter - 3.dp.toPx()
-                drawLine(
-                    color = Color.White.copy(alpha = if (isMajor) 0.78f else 0.25f),
-                    start = Offset(
-                        center.x + inner * cos(angle).toFloat(),
-                        center.y + inner * sin(angle).toFloat()
-                    ),
-                    end = Offset(
-                        center.x + tickOuter * cos(angle).toFloat(),
-                        center.y + tickOuter * sin(angle).toFloat()
-                    ),
-                    strokeWidth = if (isMajor) 1.5.dp.toPx() else 0.9.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-            // Live wind-buffeted arrow head on outer ring
-            rotate(degrees = animatedDeg + gustJitter, pivot = center) {
-                val tip = Path().apply {
-                    moveTo(center.x, center.y - r + 2.dp.toPx())
-                    lineTo(center.x + 4.dp.toPx(), center.y - r + 10.dp.toPx())
-                    lineTo(center.x - 4.dp.toPx(), center.y - r + 10.dp.toPx())
-                    close()
+        Box(
+            modifier = Modifier
+                .size(size)
+                .drawWithCache {
+                    val r = this.size.minDimension / 2f
+                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                    val tickOuter = r - 3.dp.toPx()
+                    val majorLen = 6.dp.toPx()
+                    val minorLen = 3.dp.toPx()
+                    val majorStroke = 1.5.dp.toPx()
+                    val minorStroke = 0.9.dp.toPx()
+                    val majorColor = Color.White.copy(alpha = 0.78f)
+                    val minorColor = Color.White.copy(alpha = 0.25f)
+
+                    val majorStarts = ArrayList<Offset>(4)
+                    val majorEnds = ArrayList<Offset>(4)
+                    val minorStarts = ArrayList<Offset>(32)
+                    val minorEnds = ArrayList<Offset>(32)
+
+                    for (i in 0 until 36) {
+                        val angle = (i * 10.0) * PI / 180.0
+                        val c = cos(angle).toFloat()
+                        val s = sin(angle).toFloat()
+                        val isMajor = i % 9 == 0
+                        val inner = if (isMajor) tickOuter - majorLen else tickOuter - minorLen
+                        val st = Offset(center.x + inner * c, center.y + inner * s)
+                        val en = Offset(center.x + tickOuter * c, center.y + tickOuter * s)
+                        if (isMajor) {
+                            majorStarts.add(st); majorEnds.add(en)
+                        } else {
+                            minorStarts.add(st); minorEnds.add(en)
+                        }
+                    }
+
+                    val tip = Path().apply {
+                        moveTo(center.x, center.y - r + 2.dp.toPx())
+                        lineTo(center.x + 4.dp.toPx(), center.y - r + 10.dp.toPx())
+                        lineTo(center.x - 4.dp.toPx(), center.y - r + 10.dp.toPx())
+                        close()
+                    }
+                    val tailCenter = Offset(center.x, center.y + r - 5.dp.toPx())
+                    val tailR = 2.6.dp.toPx()
+
+                    onDrawBehind {
+                        for (i in minorStarts.indices) {
+                            drawLine(minorColor, minorStarts[i], minorEnds[i], minorStroke, StrokeCap.Round)
+                        }
+                        for (i in majorStarts.indices) {
+                            drawLine(majorColor, majorStarts[i], majorEnds[i], majorStroke, StrokeCap.Round)
+                        }
+                        val t = sharedClock?.value ?: 0f
+                        val gustJitter = if (atmosphere.enableRimFx && !atmosphere.reducedMotion) {
+                            sin(t * 2.1f) * 3.2f
+                        } else 0f
+                        rotate(degrees = animatedDeg.value + gustJitter, pivot = center) {
+                            drawPath(tip, color = Color.White)
+                            drawCircle(color = Color.White.copy(alpha = 0.85f), radius = tailR, center = tailCenter)
+                        }
+                    }
                 }
-                drawPath(tip, color = Color.White)
-                // Tail dot
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(center.x, center.y + r - 5.dp.toPx())
-                )
-            }
-        }
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = speedText,
@@ -462,7 +467,7 @@ fun ApplePressureGauge(
     modifier: Modifier = Modifier
 ) {
     val norm = ((pressureHpa - 980.0) / 60.0).toFloat().coerceIn(0f, 1f)
-    val animatedNorm by animateFloatAsState(
+    val animatedNorm = animateFloatAsState(
         targetValue = norm,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 120f),
         label = "awPressure"
@@ -486,7 +491,7 @@ fun ApplePressureGauge(
                     cap = StrokeCap.Round
                 )
             }
-            val needleDeg = startDeg + animatedNorm * sweep
+            val needleDeg = startDeg + animatedNorm.value * sweep
             val nRad = needleDeg * PI / 180.0
             drawLine(
                 color = Color.White,

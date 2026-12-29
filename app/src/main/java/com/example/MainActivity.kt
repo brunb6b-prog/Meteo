@@ -10,6 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -266,12 +272,32 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     val tiltState = rememberDeviceTilt(enabled = !preferences.reducedMotion)
     val scrollDimFraction = remember { mutableFloatStateOf(0f) }
     val haptic = LocalHapticFeedback.current
-    val atmosphereState = remember(category, isDay, preferences.reducedMotion) {
+    val motionAllowed = remember(preferences.reducedMotion, context) {
+        !preferences.reducedMotion && !com.example.ui.components.isMotionConstrained(context)
+    }
+    val sharedClock = if (motionAllowed) {
+        val inf = rememberInfiniteTransition(label = "atmosSharedClock")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 120f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 120_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "atmosTime"
+        )
+    } else null
+    val atmosphereState = remember(category, isDay, preferences.reducedMotion, sharedClock) {
         WeatherAtmosphereState(
             category = category,
             isDay = isDay,
-            reducedMotion = preferences.reducedMotion
+            reducedMotion = preferences.reducedMotion,
+            sharedClock = sharedClock,
+            enableRimFx = true
         )
+    }
+    val inactiveAtmosphereState = remember(atmosphereState) {
+        atmosphereState.copy(enableRimFx = false)
     }
 
     LaunchedEffect(currentTab, showSettings, showAbout) {
@@ -290,7 +316,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
             palette = palette,
             userReducedMotion = preferences.reducedMotion,
             tiltState = tiltState,
-            scrollDimFraction = scrollDimFraction
+            scrollDimFraction = scrollDimFraction,
+            sharedClock = sharedClock
         )
 
         Scaffold(
@@ -462,40 +489,43 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                             )
                                                         }
                                                     } else palette
-                                                    TodayScreen(
-                                                        uiState = pageUiState,
-                                                        officialAlerts = if (isActivePage) officialAlertsState.alerts else emptyList(),
-                                                        preventiveAlerts = if (isActivePage) preventiveAlerts else emptyList(),
-                                                        preferences = preferences,
-                                                        palette = pagePalette,
-                                                        onRefresh = viewModel::refreshCurrent,
-                                                        onOpenCities = { currentTab = AtmosDestination.CITIES },
-                                                        onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
-                                                        onOpenForecast = { currentTab = AtmosDestination.FORECAST },
-                                                        onOpenSettings = { showSettings = true },
-                                                        savedCities = savedCities,
-                                                        onSelectLocation = { loc -> viewModel.switchToSavedLocation(loc) },
-                                                        onShareWeather = { snap ->
-                                                            scope.launch {
-                                                                val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
-                                                                    context = context,
-                                                                    snapshot = snap,
-                                                                    tempUnit = preferences.temperatureUnit,
-                                                                    palette = pagePalette
-                                                                )
-                                                                if (!ok) {
-                                                                    viewModel.showStatusMessage("Não foi possível compartilhar agora.")
+                                                    val pageAtmosphere = if (isActivePage) atmosphereState else inactiveAtmosphereState
+                                                    CompositionLocalProvider(LocalWeatherAtmosphere provides pageAtmosphere) {
+                                                        TodayScreen(
+                                                            uiState = pageUiState,
+                                                            officialAlerts = if (isActivePage) officialAlertsState.alerts else emptyList(),
+                                                            preventiveAlerts = if (isActivePage) preventiveAlerts else emptyList(),
+                                                            preferences = preferences,
+                                                            palette = pagePalette,
+                                                            onRefresh = viewModel::refreshCurrent,
+                                                            onOpenCities = { currentTab = AtmosDestination.CITIES },
+                                                            onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
+                                                            onOpenForecast = { currentTab = AtmosDestination.FORECAST },
+                                                            onOpenSettings = { showSettings = true },
+                                                            savedCities = savedCities,
+                                                            onSelectLocation = { loc -> viewModel.switchToSavedLocation(loc) },
+                                                            onShareWeather = { snap ->
+                                                                scope.launch {
+                                                                    val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
+                                                                        context = context,
+                                                                        snapshot = snap,
+                                                                        tempUnit = preferences.temperatureUnit,
+                                                                        palette = pagePalette
+                                                                    )
+                                                                    if (!ok) {
+                                                                        viewModel.showStatusMessage("Não foi possível compartilhar agora.")
+                                                                    }
                                                                 }
+                                                            },
+                                                            availableUpdate = if (isActivePage) availableUpdate else null,
+                                                            showUpdateBanner = isActivePage && availableUpdate != null && !updateBannerDismissed,
+                                                            onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                                            onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                                                            onScrollProgressChanged = {
+                                                                if (isActivePage) scrollDimFraction.floatValue = it
                                                             }
-                                                        },
-                                                        availableUpdate = if (isActivePage) availableUpdate else null,
-                                                        showUpdateBanner = isActivePage && availableUpdate != null && !updateBannerDismissed,
-                                                        onOpenUpdateDialog = viewModel::openUpdateDialog,
-                                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
-                                                        onScrollProgressChanged = {
-                                                            if (isActivePage) scrollDimFraction.floatValue = it
-                                                        }
-                                                    )
+                                                        )
+                                                    }
                                                 } else if (pageSummary != null) {
                                                     SwipeCityPreviewPage(
                                                         summary = pageSummary,

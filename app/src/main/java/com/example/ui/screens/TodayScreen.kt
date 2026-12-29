@@ -753,7 +753,7 @@ private fun AppleSkyHero(
     val mainTemp = HumanSummaryGenerator.formatTemperature(current.temperatureC, tempUnit)
     val high = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMaxC, tempUnit) } ?: "--"
     val low = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMinC, tempUnit) } ?: "--"
-    val softShadow = Shadow(color = Color(0x38001430), offset = Offset(0f, 2f), blurRadius = 10f)
+    val softShadow = remember { Shadow(color = Color(0x38001430), offset = Offset(0f, 2f), blurRadius = 10f) }
 
     Column(
         modifier = Modifier
@@ -947,6 +947,7 @@ private fun AppleHourlyModule(
         palette = palette,
         contentPadding = PaddingValues(vertical = 12.dp),
         reducedMotion = reducedMotion,
+        showRimFx = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1105,6 +1106,7 @@ private fun AppleDailyForecastModule(
         palette = palette,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         reducedMotion = reducedMotion,
+        showRimFx = true,
         onClick = onOpenDetails,
         modifier = Modifier
             .fillMaxWidth()

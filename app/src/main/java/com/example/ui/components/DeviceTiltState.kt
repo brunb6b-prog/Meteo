@@ -15,18 +15,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.abs
 
 /**
  * Smooth, normalized device tilt vector (-1f..1f on X and Y axes) derived from
  * real device gravity/accelerometer sensors with DisplayManager rotation remapping.
- * Returns Offset.Zero when motion is reduced or hardware sensors are unavailable.
+ * Lifecycle-aware, uses SENSOR_DELAY_UI, and applies a deadband filter so a stationary
+ * device triggers zero unnecessary redraws.
  */
 @Composable
 fun rememberDeviceTilt(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val tiltState = remember { mutableStateOf(Offset.Zero) }
 
-    DisposableEffect(enabled, context) {
+    DisposableEffect(enabled, context, lifecycleOwner) {
         if (!enabled) {
             tiltState.value = Offset.Zero
             return@DisposableEffect onDispose {}
@@ -44,7 +50,11 @@ fun rememberDeviceTilt(enabled: Boolean): State<Offset> {
         val displayManager = context.getSystemService(DisplayManager::class.java)
         var smoothX = 0f
         var smoothY = 0f
-        val alpha = 0.08f // Smooth cinematic damping
+        var emittedX = 0f
+        var emittedY = 0f
+        var registered = false
+        val alpha = 0.16f
+        val deadband = 0.008f
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
@@ -71,21 +81,51 @@ fun rememberDeviceTilt(enabled: Boolean): State<Offset> {
                     }
                 }
 
-                // Normalize gently around typical handheld portrait holding angle
                 val targetX = (-rawX / 6.5f).coerceIn(-1f, 1f)
                 val targetY = ((rawY - 5.5f) / 6.5f).coerceIn(-1f, 1f)
 
                 smoothX += (targetX - smoothX) * alpha
                 smoothY += (targetY - smoothY) * alpha
-                tiltState.value = Offset(smoothX, smoothY)
+
+                if (abs(smoothX - emittedX) > deadband || abs(smoothY - emittedY) > deadband) {
+                    emittedX = smoothX
+                    emittedY = smoothY
+                    tiltState.value = Offset(smoothX, smoothY)
+                }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
 
-        sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        fun register() {
+            if (!registered) {
+                registered = sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+            }
+        }
+
+        fun unregister() {
+            if (registered) {
+                sensorManager.unregisterListener(listener)
+                registered = false
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> register()
+                Lifecycle.Event.ON_PAUSE -> unregister()
+                else -> Unit
+            }
+        }
+
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            register()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
         onDispose {
-            sensorManager.unregisterListener(listener)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregister()
         }
     }
 

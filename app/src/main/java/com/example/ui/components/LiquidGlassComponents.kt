@@ -68,11 +68,19 @@ fun LiquidGlassCard(
     )
 
     val haptic = LocalHapticFeedback.current
-    val bgTop = remember(palette, emphasis) {
-        palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis * 1.14f).coerceIn(0.20f, 0.65f))
+    val bgBrush = remember(palette, emphasis) {
+        val bgTop = palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis * 1.14f).coerceIn(0.20f, 0.65f))
+        val bgBottom = palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis).coerceIn(0.18f, 0.58f))
+        Brush.verticalGradient(colors = listOf(bgTop, bgBottom))
     }
-    val bgBottom = remember(palette, emphasis) {
-        palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis).coerceIn(0.18f, 0.58f))
+    val borderBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.08f)
+            )
+        )
     }
 
     val baseModifier = modifier
@@ -83,18 +91,10 @@ fun LiquidGlassCard(
             }
         }
         .clip(shape)
-        .background(
-            Brush.verticalGradient(colors = listOf(bgTop, bgBottom))
-        )
+        .background(bgBrush)
         .border(
             width = 0.7.dp,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.34f),
-                    Color.White.copy(alpha = 0.12f),
-                    Color.White.copy(alpha = 0.08f)
-                )
-            ),
+            brush = borderBrush,
             shape = shape
         )
         .let { m ->
@@ -112,12 +112,14 @@ fun LiquidGlassCard(
         }
 
     Box(modifier = baseModifier) {
-        WeatherGlassRimOverlay(
-            seed = (emphasis * 100).toInt() + 13,
-            modifier = Modifier
-                .matchParentSize()
-                .align(Alignment.TopCenter)
-        )
+        if (glidingSheen) {
+            WeatherGlassRimOverlay(
+                seed = (emphasis * 100).toInt() + 13,
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(Alignment.TopCenter)
+            )
+        }
         Box(
             modifier = Modifier.padding(contentPadding),
             content = content

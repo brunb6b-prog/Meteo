@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -536,16 +537,23 @@ private fun LivingSkyCityCard(
         )
     }
 
+    val cardBgBrush = remember(cardPalette) {
+        Brush.linearGradient(
+            colors = listOf(cardPalette.skyTop, cardPalette.skyMiddle, cardPalette.skyBottom)
+        )
+    }
+    val cardScrimBrush = remember {
+        Brush.horizontalGradient(
+            listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent)
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 110.dp)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(cardPalette.skyTop, cardPalette.skyMiddle, cardPalette.skyBottom)
-                )
-            )
+            .background(cardBgBrush)
             .border(
                 width = if (isSelected) 1.dp else 0.5.dp,
                 color = if (isSelected) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
@@ -558,56 +566,59 @@ private fun LivingSkyCityCard(
             )
             .testTag("saved_city_${summary.location.id}")
     ) {
-        // Soft atmospheric ambient glow matching the city's weather
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val isSunny = category == WeatherCategory.CLEAR || category == WeatherCategory.PARTLY_CLOUDY
-            if (isSunny && summary.isDay) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x55FFF2B2), Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.15f),
-                        radius = size.height * 1.1f
-                    ),
-                    center = Offset(size.width * 0.88f, size.height * 0.15f),
-                    radius = size.height * 1.1f
-                )
-            } else if (!summary.isDay) {
-                // Subtle starfield glints
-                drawCircle(Color.White.copy(alpha = 0.45f), 2.2f, Offset(size.width * 0.62f, size.height * 0.22f))
-                drawCircle(Color.White.copy(alpha = 0.32f), 1.6f, Offset(size.width * 0.72f, size.height * 0.42f))
-                drawCircle(Color.White.copy(alpha = 0.4f), 2f, Offset(size.width * 0.54f, size.height * 0.64f))
-                drawCircle(Color.White.copy(alpha = 0.28f), 1.5f, Offset(size.width * 0.84f, size.height * 0.75f))
-            } else if (category == WeatherCategory.RAIN || category == WeatherCategory.HEAVY_RAIN || category == WeatherCategory.THUNDERSTORM || category == WeatherCategory.DRIZZLE) {
-                val streakColor = Color.White.copy(alpha = 0.14f)
-                for (i in 0..9) {
-                    val x = size.width * (0.48f + i * 0.055f)
-                    val y = size.height * ((i * 23) % 70) / 100f
-                    drawLine(streakColor, Offset(x, y), Offset(x - 10f, y + 36f), strokeWidth = 1.6f)
+        // Cached ambient sky glow matching the city's weather
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val isSunny = category == WeatherCategory.CLEAR || category == WeatherCategory.PARTLY_CLOUDY
+                    val sunBrush = if (isSunny && summary.isDay) {
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x55FFF2B2), Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.15f),
+                            radius = size.height * 1.1f
+                        )
+                    } else null
+                    val streakColor = Color.White.copy(alpha = 0.14f)
+                    onDrawBehind {
+                        if (sunBrush != null) {
+                            drawCircle(
+                                brush = sunBrush,
+                                center = Offset(size.width * 0.88f, size.height * 0.15f),
+                                radius = size.height * 1.1f
+                            )
+                        } else if (!summary.isDay) {
+                            drawCircle(Color.White.copy(alpha = 0.45f), 2.2f, Offset(size.width * 0.62f, size.height * 0.22f))
+                            drawCircle(Color.White.copy(alpha = 0.32f), 1.6f, Offset(size.width * 0.72f, size.height * 0.42f))
+                            drawCircle(Color.White.copy(alpha = 0.4f), 2f, Offset(size.width * 0.54f, size.height * 0.64f))
+                            drawCircle(Color.White.copy(alpha = 0.28f), 1.5f, Offset(size.width * 0.84f, size.height * 0.75f))
+                        } else if (category == WeatherCategory.RAIN || category == WeatherCategory.HEAVY_RAIN || category == WeatherCategory.THUNDERSTORM || category == WeatherCategory.DRIZZLE) {
+                            for (i in 0..9) {
+                                val x = size.width * (0.48f + i * 0.055f)
+                                val y = size.height * ((i * 23) % 70) / 100f
+                                drawLine(streakColor, Offset(x, y), Offset(x - 10f, y + 36f), strokeWidth = 1.6f)
+                            }
+                        } else {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.10f),
+                                radius = size.height * 0.85f,
+                                center = Offset(size.width * 0.75f, size.height * 0.95f)
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.08f),
+                                radius = size.height * 0.65f,
+                                center = Offset(size.width * 0.90f, size.height * 0.55f)
+                            )
+                        }
+                    }
                 }
-            } else {
-                // Gentle cloud haze
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.10f),
-                    radius = size.height * 0.85f,
-                    center = Offset(size.width * 0.75f, size.height * 0.95f)
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.08f),
-                    radius = size.height * 0.65f,
-                    center = Offset(size.width * 0.90f, size.height * 0.55f)
-                )
-            }
-        }
+        )
 
         // Scrim for guaranteed legibility on bright skies
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent)
-                    )
-                )
+                .background(cardScrimBrush)
         )
 
         Row(
