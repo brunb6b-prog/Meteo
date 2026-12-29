@@ -84,6 +84,23 @@ interface AtmosDao {
 
     @Query("DELETE FROM official_alerts")
     suspend fun clearOfficialAlerts()
+
+    @Query("DELETE FROM weather_snapshots WHERE locationId = :locationId")
+    suspend fun deleteSnapshotsByLocationId(locationId: String)
+
+    @Query("DELETE FROM weather_snapshots WHERE locationId NOT IN (SELECT id FROM saved_locations)")
+    suspend fun deleteOrphanSnapshots()
+
+    @Query("DELETE FROM official_alerts WHERE locationKey NOT IN (SELECT locationKey FROM weather_snapshots)")
+    suspend fun deleteOrphanOfficialAlerts()
+}
+
+/**
+ * Explicit migration registry so future database upgrades preserve the user's saved cities.
+ * Never add fallbackToDestructiveMigration here.
+ */
+object AtmosMigrations {
+    val ALL: Array<androidx.room.migration.Migration> = emptyArray()
 }
 
 @Database(
@@ -109,7 +126,7 @@ abstract class AtmosDatabase : RoomDatabase() {
                     AtmosDatabase::class.java,
                     "atmos_weather_cache.db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(*AtmosMigrations.ALL)
                     .build()
                     .also { instance = it }
             }

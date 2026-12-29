@@ -238,7 +238,8 @@ class AtmosViewModel(
 
     fun refreshCurrent() {
         val current = _activeLocation.value ?: return
-        loadWeatherFor(current, showLoadingIfEmpty = false)
+        repository.resetNetworkBreakers()
+        loadWeatherFor(current, showLoadingIfEmpty = false, forceRefresh = true)
     }
 
     fun selectLocation(location: WeatherLocation, saveAsPrimary: Boolean = true) {
@@ -394,10 +395,12 @@ class AtmosViewModel(
         viewModelScope.launch {
             preferencesStore.setForecastModel(model)
             _activeLocation.value?.let { location ->
+                repository.resetNetworkBreakers()
                 loadWeatherFor(
                     location = location,
                     showLoadingIfEmpty = false,
-                    modelOverride = model
+                    modelOverride = model,
+                    forceRefresh = true
                 )
             }
         }
@@ -436,7 +439,8 @@ class AtmosViewModel(
     private fun loadWeatherFor(
         location: WeatherLocation,
         showLoadingIfEmpty: Boolean,
-        modelOverride: ForecastModel? = null
+        modelOverride: ForecastModel? = null,
+        forceRefresh: Boolean = false
     ) {
         activeLoadJob?.cancel()
         activeLoadJob = viewModelScope.launch {
@@ -445,10 +449,16 @@ class AtmosViewModel(
             }.getOrDefault(ForecastModel.AUTO)
 
             val cached = repository.getCachedSnapshot(location)
+            val isFreshCache = !forceRefresh && cached != null &&
+                WeatherRepository.isSnapshotFresh(
+                    fetchedAtEpochMs = cached.fetchedAtEpochMs,
+                    cachedModelLabel = cached.modelLabel,
+                    requestedModel = activeModel
+                )
             if (cached != null) {
                 _forecastState.value = ForecastUiState.Success(
-                    snapshot = cached,
-                    isRefreshing = true,
+                    snapshot = cached.copy(isFromCache = !isFreshCache),
+                    isRefreshing = !isFreshCache,
                     offlineNotice = null
                 )
             } else if (showLoadingIfEmpty || _forecastState.value !is ForecastUiState.Success) {
@@ -460,7 +470,7 @@ class AtmosViewModel(
 
             launch {
                 _officialAlertsState.value = _officialAlertsState.value.copy(isLoading = true)
-                val officialResult = repository.fetchOfficialAlerts(location)
+                val officialResult = repository.fetchOfficialAlerts(location, forceRefresh = forceRefresh)
                 _officialAlertsState.value = OfficialAlertsUiState(
                     isLoading = false,
                     status = officialResult.status,
@@ -470,7 +480,7 @@ class AtmosViewModel(
                 )
             }
 
-            repository.fetchWeather(location, activeModel)
+            repository.fetchWeather(location, activeModel, forceRefresh = forceRefresh)
                 .onSuccess { result ->
                     _forecastState.value = ForecastUiState.Success(
                         snapshot = result.snapshot,

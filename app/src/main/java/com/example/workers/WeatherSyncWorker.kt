@@ -35,7 +35,8 @@ class WeatherSyncWorker(
         val notifier = AtmosNotifier(applicationContext)
 
         val location = repository.ensureDefaultLocation()
-        val fetchResult = repository.fetchWeather(location, prefs.forecastModel)
+        val fetchResult = repository.fetchWeather(location, prefs.forecastModel, forceRefresh = true)
+        repository.pruneOrphanCaches()
         val snapshot = fetchResult.getOrNull()?.snapshot
 
         if (snapshot == null) {

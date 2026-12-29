@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.core.network.NetworkResilience
+import com.example.core.network.ServiceCircuitBreaker
 import com.example.core.security.WeatherSecurityValidator
 import com.example.data.local.AtmosDao
 import com.example.data.local.OfficialAlertEntity
@@ -56,7 +58,8 @@ class WeatherRepository(
     private val airQualityApi: OpenMeteoAirQualityApi = NetworkModule.airQualityApi,
     private val geocodingApi: OpenMeteoGeocodingApi = NetworkModule.geocodingApi,
     private val nwsAlertsApi: NwsAlertsApi = NetworkModule.nwsAlertsApi,
-    private val inmetAlertsApi: InmetAlertsApi = NetworkModule.inmetAlertsApi
+    private val inmetAlertsApi: InmetAlertsApi = NetworkModule.inmetAlertsApi,
+    private val circuitBreaker: ServiceCircuitBreaker = NetworkResilience.defaultBreaker
 ) {
 
     private val snapshotAdapter = NetworkModule.moshi.adapter(WeatherSnapshot::class.java)
@@ -129,10 +132,23 @@ class WeatherRepository(
         if (all.size <= 1) return@withContext
         val removingPrimary = all.firstOrNull { it.id == locationId }?.isPrimary == true
         dao.deleteLocationById(locationId)
+        dao.deleteSnapshotsByLocationId(locationId)
+        pruneOrphanCaches()
         if (removingPrimary) {
             val next = dao.getSavedLocations().firstOrNull()
             if (next != null) dao.setPrimaryLocation(next.id)
         }
+    }
+
+    suspend fun pruneOrphanCaches() = withContext(Dispatchers.IO) {
+        runCatching {
+            dao.deleteOrphanSnapshots()
+            dao.deleteOrphanOfficialAlerts()
+        }
+    }
+
+    fun resetNetworkBreakers() {
+        circuitBreaker.reset()
     }
 
     suspend fun getCachedSnapshot(location: WeatherLocation): WeatherSnapshot? =
@@ -146,31 +162,62 @@ class WeatherRepository(
 
     suspend fun fetchWeather(
         location: WeatherLocation,
-        forecastModel: ForecastModel = ForecastModel.AUTO
+        forecastModel: ForecastModel = ForecastModel.AUTO,
+        forceRefresh: Boolean = false
     ): Result<WeatherFetchResult> =
         withContext(Dispatchers.IO) {
             if (!WeatherSecurityValidator.isValidCoordinates(location.latitude, location.longitude)) {
                 return@withContext Result.failure(IllegalArgumentException("Invalid coordinates"))
             }
+
+            if (!forceRefresh) {
+                val cached = getCachedSnapshot(location)
+                if (cached != null && isSnapshotFresh(
+                        fetchedAtEpochMs = cached.fetchedAtEpochMs,
+                        cachedModelLabel = cached.modelLabel,
+                        requestedModel = forecastModel
+                    )
+                ) {
+                    return@withContext Result.success(
+                        WeatherFetchResult(
+                            snapshot = cached.copy(isFromCache = false),
+                            offlineNotice = null
+                        )
+                    )
+                }
+            }
+
             val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
             val tz = location.timezone.ifBlank { "auto" }
             try {
                 val (forecastResponse, airQualityData, modelComparison) = coroutineScope {
                     val forecastDeferred = async {
-                        forecastApi.getForecast(
-                            latitude = location.latitude,
-                            longitude = location.longitude,
-                            models = forecastModel.apiParam,
-                            timezone = tz
-                        )
+                        NetworkResilience.execute(
+                            serviceKey = SERVICE_FORECAST,
+                            maxAttempts = 2,
+                            breaker = circuitBreaker
+                        ) {
+                            forecastApi.getForecast(
+                                latitude = location.latitude,
+                                longitude = location.longitude,
+                                models = forecastModel.apiParam,
+                                timezone = tz
+                            )
+                        }
                     }
                     val aqiDeferred = async {
                         runCatching {
-                            val response = airQualityApi.getAirQuality(
-                                latitude = location.latitude,
-                                longitude = location.longitude,
-                                timezone = tz
-                            )
+                            val response = NetworkResilience.execute(
+                                serviceKey = SERVICE_AIR_QUALITY,
+                                maxAttempts = 2,
+                                breaker = circuitBreaker
+                            ) {
+                                airQualityApi.getAirQuality(
+                                    latitude = location.latitude,
+                                    longitude = location.longitude,
+                                    timezone = tz
+                                )
+                            }
                             response.current?.let { dto ->
                                 AirQualityData(
                                     europeanAqi = dto.europeanAqi?.takeIf { it in 0..500 },
@@ -184,11 +231,17 @@ class WeatherRepository(
                     }
                     val comparisonDeferred = async {
                         runCatching {
-                            forecastApi.getModelComparison(
-                                latitude = location.latitude,
-                                longitude = location.longitude,
-                                timezone = tz
-                            )
+                            NetworkResilience.execute(
+                                serviceKey = SERVICE_MODEL_COMPARISON,
+                                maxAttempts = 1,
+                                breaker = circuitBreaker
+                            ) {
+                                forecastApi.getModelComparison(
+                                    latitude = location.latitude,
+                                    longitude = location.longitude,
+                                    timezone = tz
+                                )
+                            }
                         }.getOrNull()
                     }
                     Triple(
@@ -250,7 +303,13 @@ class WeatherRepository(
             val clean = WeatherSecurityValidator.sanitizeSearchQuery(rawQuery)
             if (clean.length < 2) return@withContext Result.success(emptyList())
             runCatching {
-                val response = geocodingApi.searchCities(query = clean)
+                val response = NetworkResilience.execute(
+                    serviceKey = SERVICE_GEOCODING,
+                    maxAttempts = 2,
+                    breaker = circuitBreaker
+                ) {
+                    geocodingApi.searchCities(query = clean)
+                }
                 response.results.orEmpty().mapNotNull { dto ->
                     val name = WeatherSecurityValidator.sanitizeFeedText(dto.name, 80)
                     val lat = dto.latitude ?: return@mapNotNull null
@@ -273,7 +332,10 @@ class WeatherRepository(
             }
         }
 
-    suspend fun fetchOfficialAlerts(location: WeatherLocation): OfficialAlertsResult =
+    suspend fun fetchOfficialAlerts(
+        location: WeatherLocation,
+        forceRefresh: Boolean = false
+    ): OfficialAlertsResult =
         withContext(Dispatchers.IO) {
             val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
             val now = System.currentTimeMillis()
@@ -281,6 +343,24 @@ class WeatherRepository(
                 (location.latitude in -34.0..5.5 && location.longitude in -74.0..-34.0)
             val isUs = location.countryCode.equals("US", ignoreCase = true) ||
                 (location.latitude in 18.0..72.0 && location.longitude in -179.0..-65.0)
+
+            if (!forceRefresh && (isBrazil || isUs)) {
+                val cached = dao.getOfficialAlerts(key)
+                if (cached != null && isAlertsCacheFresh(cached.fetchedAtEpochMs, now)) {
+                    val status = runCatching { OfficialFeedStatus.valueOf(cached.status) }.getOrNull()
+                    if (status == OfficialFeedStatus.LOADED || status == OfficialFeedStatus.NONE_ACTIVE) {
+                        val parsed = runCatching {
+                            alertsListAdapter.fromJson(cached.payloadJson).orEmpty()
+                        }.getOrDefault(emptyList()).distinctBy { it.id }
+                        return@withContext OfficialAlertsResult(
+                            status = status,
+                            alerts = parsed,
+                            sourceLabel = "Avisos oficiais",
+                            fetchedAtEpochMs = cached.fetchedAtEpochMs
+                        )
+                    }
+                }
+            }
 
             val result = when {
                 isBrazil -> fetchInmetAlerts(location, now)
@@ -328,7 +408,13 @@ class WeatherRepository(
 
     private suspend fun fetchInmetAlerts(location: WeatherLocation, now: Long): OfficialAlertsResult {
         return try {
-            val response = inmetAlertsApi.getActiveWarnings()
+            val response = NetworkResilience.execute(
+                serviceKey = SERVICE_INMET_ALERTS,
+                maxAttempts = 2,
+                breaker = circuitBreaker
+            ) {
+                inmetAlertsApi.getActiveWarnings()
+            }
             val allWarnings = response.hoje.orEmpty() + response.futuro.orEmpty()
             val targetName = location.name.lowercase(Locale("pt", "BR"))
             val targetRegion = location.region.lowercase(Locale("pt", "BR"))
@@ -400,7 +486,13 @@ class WeatherRepository(
     private suspend fun fetchNwsAlerts(location: WeatherLocation, now: Long): OfficialAlertsResult {
         return try {
             val point = String.format(Locale.ROOT, "%.4f,%.4f", location.latitude, location.longitude)
-            val response = nwsAlertsApi.getActiveAlerts(point)
+            val response = NetworkResilience.execute(
+                serviceKey = SERVICE_NWS_ALERTS,
+                maxAttempts = 2,
+                breaker = circuitBreaker
+            ) {
+                nwsAlertsApi.getActiveAlerts(point)
+            }
             val alerts = response.features.orEmpty().mapNotNull { feature ->
                 val p = feature.properties ?: return@mapNotNull null
                 val title = WeatherSecurityValidator.sanitizeFeedText(p.event ?: p.headline, 120)
@@ -682,4 +774,37 @@ class WeatherRepository(
         timezone = timezone,
         isFromGps = isFromGps
     )
+
+    companion object {
+        const val WEATHER_CACHE_TTL_MS: Long = 10L * 60L * 1000L // 10 minutes
+        const val ALERTS_CACHE_TTL_MS: Long = 15L * 60L * 1000L // 15 minutes
+
+        private const val SERVICE_FORECAST = "forecast"
+        private const val SERVICE_AIR_QUALITY = "air_quality"
+        private const val SERVICE_MODEL_COMPARISON = "model_comparison"
+        private const val SERVICE_GEOCODING = "geocoding"
+        private const val SERVICE_INMET_ALERTS = "inmet_alerts"
+        private const val SERVICE_NWS_ALERTS = "nws_alerts"
+
+        fun isSnapshotFresh(
+            fetchedAtEpochMs: Long,
+            cachedModelLabel: String?,
+            requestedModel: ForecastModel,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (fetchedAtEpochMs <= 0L) return false
+            val ageMs = nowMs - fetchedAtEpochMs
+            if (ageMs < 0L || ageMs >= WEATHER_CACHE_TTL_MS) return false
+            return cachedModelLabel == requestedModel.label
+        }
+
+        fun isAlertsCacheFresh(
+            fetchedAtEpochMs: Long,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (fetchedAtEpochMs <= 0L) return false
+            val ageMs = nowMs - fetchedAtEpochMs
+            return ageMs >= 0L && ageMs < ALERTS_CACHE_TTL_MS
+        }
+    }
 }

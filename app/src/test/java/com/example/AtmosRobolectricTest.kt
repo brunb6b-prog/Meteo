@@ -728,4 +728,181 @@ class AtmosRobolectricTest {
         composeTestRule.onNodeWithText("Chuva · próximas 3h (15 min)").assertIsDisplayed()
         composeTestRule.onNodeWithText("Início provável perto das 16:30.").assertIsDisplayed()
     }
+
+    @Test
+    fun `smart cache ttl respects window and forecast model match`() {
+        val now = 1_760_000_000_000L
+        assertTrue(
+            com.example.data.repository.WeatherRepository.isSnapshotFresh(
+                fetchedAtEpochMs = now - (5L * 60L * 1000L),
+                cachedModelLabel = com.example.domain.model.ForecastModel.AUTO.label,
+                requestedModel = com.example.domain.model.ForecastModel.AUTO,
+                nowMs = now
+            )
+        )
+        assertFalse(
+            com.example.data.repository.WeatherRepository.isSnapshotFresh(
+                fetchedAtEpochMs = now - (11L * 60L * 1000L),
+                cachedModelLabel = com.example.domain.model.ForecastModel.AUTO.label,
+                requestedModel = com.example.domain.model.ForecastModel.AUTO,
+                nowMs = now
+            )
+        )
+        assertFalse(
+            com.example.data.repository.WeatherRepository.isSnapshotFresh(
+                fetchedAtEpochMs = now - (2L * 60L * 1000L),
+                cachedModelLabel = com.example.domain.model.ForecastModel.AUTO.label,
+                requestedModel = com.example.domain.model.ForecastModel.ECMWF,
+                nowMs = now
+            )
+        )
+        assertTrue(
+            com.example.data.repository.WeatherRepository.isAlertsCacheFresh(
+                fetchedAtEpochMs = now - (10L * 60L * 1000L),
+                nowMs = now
+            )
+        )
+        assertFalse(
+            com.example.data.repository.WeatherRepository.isAlertsCacheFresh(
+                fetchedAtEpochMs = now - (16L * 60L * 1000L),
+                nowMs = now
+            )
+        )
+    }
+
+    @Test
+    fun `network resilience retries transient io error and opens circuit breaker`() = runBlocking {
+        var fakeTime = 1_000L
+        val breaker = com.example.core.network.ServiceCircuitBreaker(
+            failureThreshold = 3,
+            openCooldownMs = 60_000L,
+            clockMs = { fakeTime }
+        )
+
+        var attempts = 0
+        val recovered = com.example.core.network.NetworkResilience.execute(
+            serviceKey = "forecast",
+            maxAttempts = 2,
+            initialDelayMs = 1L,
+            breaker = breaker,
+            delayFn = {}
+        ) {
+            attempts++
+            if (attempts == 1) throw java.io.IOException("temporary glitch")
+            "ok"
+        }
+        assertEquals("ok", recovered)
+        assertEquals(2, attempts)
+        assertFalse(breaker.isOpen("forecast"))
+
+        repeat(3) {
+            runCatching {
+                com.example.core.network.NetworkResilience.execute<String>(
+                    serviceKey = "inmet_alerts",
+                    maxAttempts = 1,
+                    breaker = breaker,
+                    delayFn = {}
+                ) { throw java.io.IOException("down") }
+            }
+        }
+        assertTrue(breaker.isOpen("inmet_alerts"))
+
+        var fastFailed = false
+        try {
+            com.example.core.network.NetworkResilience.execute(
+                serviceKey = "inmet_alerts",
+                maxAttempts = 2,
+                breaker = breaker,
+                delayFn = {}
+            ) { "should not run" }
+        } catch (_: com.example.core.network.CircuitOpenException) {
+            fastFailed = true
+        }
+        assertTrue(fastFailed)
+
+        fakeTime += 61_000L
+        assertFalse(breaker.isOpen("inmet_alerts"))
+        val afterCooldown = com.example.core.network.NetworkResilience.execute(
+            serviceKey = "inmet_alerts",
+            maxAttempts = 1,
+            breaker = breaker,
+            delayFn = {}
+        ) { "back online" }
+        assertEquals("back online", afterCooldown)
+    }
+
+    @Test
+    fun `room orphan cache cleanup deletes removed city data without affecting saved cities`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testDb = Room.inMemoryDatabaseBuilder(context, AtmosDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        db = testDb
+        val dao = testDb.atmosDao()
+
+        dao.upsertLocation(
+            SavedLocationEntity(
+                id = "keep_city",
+                name = "São Paulo",
+                region = "SP",
+                country = "Brasil",
+                countryCode = "BR",
+                latitude = -23.55,
+                longitude = -46.63,
+                timezone = "America/Sao_Paulo",
+                isFromGps = false,
+                isPrimary = true,
+                addedAtEpochMs = 1L
+            )
+        )
+        dao.upsertSnapshot(
+            com.example.data.local.WeatherSnapshotEntity(
+                locationKey = "k_keep",
+                locationId = "keep_city",
+                payloadJson = "{}",
+                fetchedAtEpochMs = 1L,
+                currentTempC = 22.0,
+                weatherCode = 0,
+                isDay = true,
+                rainProbNext6h = 0
+            )
+        )
+        dao.upsertSnapshot(
+            com.example.data.local.WeatherSnapshotEntity(
+                locationKey = "k_orphan",
+                locationId = "removed_city",
+                payloadJson = "{}",
+                fetchedAtEpochMs = 1L,
+                currentTempC = 19.0,
+                weatherCode = 1,
+                isDay = true,
+                rainProbNext6h = 10
+            )
+        )
+        dao.upsertOfficialAlerts(
+            com.example.data.local.OfficialAlertEntity(
+                locationKey = "k_keep",
+                status = "NONE_ACTIVE",
+                payloadJson = "[]",
+                fetchedAtEpochMs = 1L
+            )
+        )
+        dao.upsertOfficialAlerts(
+            com.example.data.local.OfficialAlertEntity(
+                locationKey = "k_orphan",
+                status = "NONE_ACTIVE",
+                payloadJson = "[]",
+                fetchedAtEpochMs = 1L
+            )
+        )
+
+        dao.deleteOrphanSnapshots()
+        dao.deleteOrphanOfficialAlerts()
+
+        assertTrue(dao.getSnapshot("k_keep") != null)
+        assertTrue(dao.getSnapshot("k_orphan") == null)
+        assertTrue(dao.getOfficialAlerts("k_keep") != null)
+        assertTrue(dao.getOfficialAlerts("k_orphan") == null)
+    }
 }
+
