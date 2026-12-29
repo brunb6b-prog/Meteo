@@ -155,7 +155,7 @@ fun AqiRingGauge(
             val inset = stroke / 2f
             val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
             drawArc(
-                color = Color.White.copy(alpha = 0.14f),
+                color = Color.White.copy(alpha = 0.22f),
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
@@ -204,7 +204,7 @@ fun SunHorizonProgressBar(
         val usable = size.width - pad * 2f
 
         drawLine(
-            color = Color.White.copy(alpha = 0.18f),
+            color = Color.White.copy(alpha = 0.26f),
             start = Offset(pad, cy),
             end = Offset(size.width - pad, cy),
             strokeWidth = 3.dp.toPx(),
@@ -301,7 +301,7 @@ fun MoonPhaseGlyph(
         }
 
         drawCircle(
-            color = Color.White.copy(alpha = 0.20f),
+            color = Color.White.copy(alpha = 0.24f),
             radius = r,
             center = c,
             style = Stroke(width = 1.dp.toPx())

@@ -373,7 +373,7 @@ fun AlertsScreen(
                                 onClick = onConfigureAlerts,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = palette.accent,
-                                    contentColor = Color(0xFF0A1420)
+                                    contentColor = palette.onAccent
                                 ),
                                 modifier = Modifier.testTag("enable_alert_notifications_cta")
                             ) {
@@ -429,7 +429,7 @@ fun AlertsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .background(palette.cardBgAlt)
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween

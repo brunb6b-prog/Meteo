@@ -84,7 +84,7 @@ fun CityPagerDots(
                 label = "dotWidth"
             )
             val color by animateColorAsState(
-                targetValue = if (isActive) palette.accent else Color.White.copy(alpha = 0.30f),
+                targetValue = if (isActive) palette.accent else palette.divider,
                 animationSpec = tween(220),
                 label = "dotColor"
             )
@@ -140,8 +140,8 @@ fun YesterdayComparisonPill(
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .background(palette.cardBgAlt)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("yesterday_comparison_pill"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -189,9 +189,9 @@ fun TodaySkeletonLoading(
 
     val brush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.06f),
-            Color.White.copy(alpha = 0.14f),
-            Color.White.copy(alpha = 0.06f)
+            Color.White.copy(alpha = 0.08f),
+            Color.White.copy(alpha = 0.20f),
+            Color.White.copy(alpha = 0.08f)
         ),
         start = Offset(shimmerOffset - 220f, 0f),
         end = Offset(shimmerOffset + 220f, 160f)
@@ -325,7 +325,7 @@ fun SolidarityEmergencyBanner(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(palette.cardBgAlt)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp)
             .testTag("solidarity_emergency_banner"),
@@ -364,8 +364,8 @@ fun ForecastConfidencePill(
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .background(palette.cardBgAlt)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("forecast_confidence_pill"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)

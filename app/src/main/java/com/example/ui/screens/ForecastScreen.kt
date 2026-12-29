@@ -285,7 +285,7 @@ private fun SegmentedModeToggle(
             .height(48.dp)
             .padding(vertical = 6.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f))
+            .background(palette.cardBgAlt)
             .padding(3.dp)
             .testTag("forecast_mode_toggle")
     ) {
@@ -326,7 +326,7 @@ private fun SegmentedModeToggle(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         ),
-                        color = if (selected) Color(0xFF0A1420) else palette.textSecondary,
+                        color = if (selected) palette.onAccent else palette.textSecondary,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -348,8 +348,8 @@ private fun MultiDayLineChartCard(
     val maxT = daily.maxOf { it.tempMaxC }
     val span = (maxT - minT).coerceAtLeast(2.0)
 
-    val highLineColor = Color(0xFFF3B778)
-    val lowLineColor = Color(0xFF83C5F4)
+    val highLineColor = Color(0xFFFFC44D)
+    val lowLineColor = Color(0xFF7DD3FF)
 
     LiquidGlassCard(
         palette = palette,
@@ -681,7 +681,7 @@ private fun InteractiveTemperatureCurveCard(
                 val selY = padY + (1f - ((selected.temperatureC - minT) / range).toFloat()) * usableH
                 if (reveal > 0.2f) {
                     drawLine(
-                        color = Color.White.copy(alpha = 0.28f),
+                        color = palette.divider,
                         start = Offset(selX, 0f),
                         end = Offset(selX, size.height),
                         strokeWidth = 1.dp.toPx(),
@@ -787,7 +787,7 @@ private fun PrecipitationVolumeCard(
                 val slot = size.width / hourly.size
                 val barW = (slot * 0.60f).coerceAtLeast(3.dp.toPx())
                 drawLine(
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = palette.divider,
                     start = Offset(0f, size.height),
                     end = Offset(size.width, size.height),
                     strokeWidth = 1.dp.toPx()
@@ -799,7 +799,7 @@ private fun PrecipitationVolumeCard(
                         (size.height * hFrac).coerceAtLeast(4.dp.toPx())
                     } else 2.dp.toPx()
                     drawRoundRect(
-                        color = if (p.precipitationMm > 0.05) accent else Color.White.copy(alpha = 0.16f),
+                        color = if (p.precipitationMm > 0.05) accent else palette.track,
                         topLeft = Offset(x, size.height - barH),
                         size = Size(barW, barH),
                         cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
@@ -937,7 +937,7 @@ private fun DailyForecastRowCard(
                         .weight(1f)
                         .height(6.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(palette.track)
                 ) {
                     Canvas(modifier = Modifier.fillMaxWidth().height(6.dp)) {
                         val barStart = startFrac * size.width
@@ -947,7 +947,12 @@ private fun DailyForecastRowCard(
                         val clampedEnd = (clampedStart + barWidth).coerceAtLeast(clampedStart + 1f)
                         drawRoundRect(
                             brush = Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF7CB7E8), Color(0xFFEBC37D)),
+                                colors = listOf(
+                                    Color(0xFF5AC8FA),
+                                    Color(0xFF7CE8A0),
+                                    Color(0xFFFFD60A),
+                                    Color(0xFFFF9500)
+                                ),
                                 startX = clampedStart,
                                 endX = clampedEnd
                             ),
@@ -986,7 +991,7 @@ private fun DailyForecastRowCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .background(palette.cardBgAlt)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
@@ -1150,7 +1155,7 @@ private fun ModelComparisonChip(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(palette.cardBgAlt)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(

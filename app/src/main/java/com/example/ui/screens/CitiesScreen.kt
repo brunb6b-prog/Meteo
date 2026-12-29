@@ -1,15 +1,22 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,48 +26,57 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.CitySummary
 import com.example.domain.model.DefaultLocations
 import com.example.domain.model.HumanSummaryGenerator
 import com.example.domain.model.TemperatureUnit
+import com.example.domain.model.WeatherCategory
 import com.example.domain.model.WeatherCodeMapper
 import com.example.domain.model.WeatherLocation
 import com.example.ui.SearchUiState
+import com.example.ui.components.AtmospherePalettes
 import com.example.ui.components.AtmosphericPalette
-import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.WeatherGlyph
+import com.example.ui.theme.InterFont
 
 @Composable
 fun CitiesScreen(
@@ -75,369 +91,674 @@ fun CitiesScreen(
     onSelectLocation: (WeatherLocation) -> Unit,
     onRemoveLocation: (String) -> Unit,
     onUseDeviceLocation: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val backdropBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xEB040A16),
+                Color(0xF2071122),
+                Color(0xF5050B16)
+            )
+        )
+    }
 
-    Column(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 680.dp)
-            .padding(horizontal = 16.dp)
+            .fillMaxSize()
+            .background(backdropBrush),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Text(
-            text = "Cidades",
-            style = MaterialTheme.typography.displayMedium,
-            color = palette.textPrimary,
-            modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)
-        )
-
-        // Manual search input (works without GPS permission)
-        OutlinedTextField(
-            value = searchState.query,
-            onValueChange = onSearchQueryChange,
-            placeholder = {
-                Text(
-                    text = "Buscar cidade ou bairro…",
-                    color = palette.textMuted
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.cd_search_city),
-                    tint = palette.textSecondary
-                )
-            },
-            trailingIcon = {
-                if (searchState.isSearching) {
-                    CircularProgressIndicator(
-                        color = palette.accent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else if (searchState.query.isNotEmpty()) {
-                    IconButton(
-                        onClick = onClearSearch,
-                        modifier = Modifier.testTag("clear_search_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_clear_search),
-                            tint = palette.textSecondary
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(20.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color(0x360C1726),
-                unfocusedContainerColor = Color(0x280C1726),
-                focusedBorderColor = palette.accent,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
-                focusedTextColor = palette.textPrimary,
-                unfocusedTextColor = palette.textPrimary,
-                cursorColor = palette.accent
-            ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .testTag("city_search_input")
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 116.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            // Search results
-            if (searchState.query.trim().length >= 2) {
-                if (searchState.errorMessage != null) {
-                    item(key = "search_msg") {
-                        LiquidGlassCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = searchState.errorMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary
+            // Top Apple Weather "Tempo" header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("cities_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Tempo",
+                        style = TextStyle(
+                            fontFamily = InterFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 34.sp,
+                            letterSpacing = (-0.8).sp,
+                            color = Color.White
+                        ),
+                        maxLines = 1
+                    )
+                }
+
+                if (onOpenSettings != null) {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("cities_settings_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = stringResource(R.string.cd_settings),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
-                itemsIndexed(
-                    searchState.results,
-                    key = { index, city -> "search_${city.id}_$index" }
-                ) { _, city ->
-                    LiquidGlassCard(
-                        palette = palette,
-                        shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                        onClick = {
-                            focusManager.clearFocus()
-                            onSelectLocation(city)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("search_result_${city.id}")
-                    ) {
+            }
+
+            // Sleek iOS-style translucent search bar
+            AppleSearchBar(
+                query = searchState.query,
+                isSearching = searchState.isSearching,
+                onQueryChange = onSearchQueryChange,
+                onClear = onClearSearch,
+                onSearchDone = { focusManager.clearFocus() }
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Live search results
+                if (searchState.query.trim().length >= 2) {
+                    if (searchState.errorMessage != null) {
+                        item(key = "search_msg") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    text = searchState.errorMessage,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+                    itemsIndexed(
+                        searchState.results,
+                        key = { index, city -> "search_${city.id}_$index" }
+                    ) { _, city ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(color = Color.White.copy(alpha = 0.2f))
+                                ) {
+                                    focusManager.clearFocus()
+                                    onSelectLocation(city)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("search_result_${city.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = city.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = palette.textPrimary
+                                    style = TextStyle(
+                                        fontFamily = InterFont,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 17.sp,
+                                        color = Color.White
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = city.shortSubtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary,
+                                    style = TextStyle(
+                                        fontFamily = InterFont,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 13.sp,
+                                        color = Color.White.copy(alpha = 0.72f)
+                                    ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Adicionar cidade",
-                                tint = palette.accent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // On-demand coarse GPS location card with transparent privacy rationale
-            item(key = "gps_card") {
-                LiquidGlassCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(30.dp)
                                     .clip(CircleShape)
-                                    .background(palette.accent.copy(alpha = 0.2f)),
+                                    .background(Color.White.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MyLocation,
-                                    contentDescription = null,
-                                    tint = palette.accent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "Usar minha localização",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = palette.textPrimary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Detecta seu bairro ou cidade na hora, sem monitorar depois.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Adicionar cidade",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = onUseDeviceLocation,
-                            enabled = !isLocating,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.accent,
-                                contentColor = Color(0xFF0A1420)
-                            ),
-                            modifier = Modifier.testTag("use_gps_location_button")
+                    }
+                }
+
+                // Stacked Apple Weather living-sky city cards
+                itemsIndexed(
+                    savedCities,
+                    key = { index, summary -> "saved_${summary.location.id}_$index" }
+                ) { _, summary ->
+                    LivingSkyCityCard(
+                        summary = summary,
+                        isSelected = summary.location.id == activeLocationId,
+                        canDelete = savedCities.size > 1,
+                        tempUnit = tempUnit,
+                        onSelect = { onSelectLocation(summary.location) },
+                        onDelete = { onRemoveLocation(summary.location.id) }
+                    )
+                }
+
+                // On-demand GPS refresh row (subtle rounded card at bottom of stack)
+                item(key = "gps_card") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                            .clickable(
+                                enabled = !isLocating,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = Color.White.copy(alpha = 0.18f))
+                            ) { onUseDeviceLocation() }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("use_gps_location_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(palette.accent.copy(alpha = 0.24f)),
+                            contentAlignment = Alignment.Center
                         ) {
                             if (isLocating) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFF0A1420),
+                                    color = Color.White,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else {
-                                Text("Atualizar", maxLines = 1, softWrap = false)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Saved cities
-            item(key = "saved_header") {
-                Text(
-                    text = "Cidades salvas",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                    color = palette.textSecondary,
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                )
-            }
-
-            itemsIndexed(
-                savedCities,
-                key = { index, summary -> "saved_${summary.location.id}_$index" }
-            ) { _, summary ->
-                val isSelected = summary.location.id == activeLocationId
-                LiquidGlassCard(
-                    palette = palette,
-                    emphasis = if (isSelected) 1.25f else 0.95f,
-                    contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
-                    onClick = { onSelectLocation(summary.location) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("saved_city_${summary.location.id}")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
                                 Icon(
-                                    imageVector = if (summary.location.isFromGps) Icons.Rounded.MyLocation
-                                    else Icons.Rounded.LocationOn,
+                                    imageVector = Icons.Rounded.MyLocation,
                                     contentDescription = null,
-                                    tint = if (isSelected) palette.accent else palette.textMuted,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = summary.location.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(palette.accent.copy(alpha = 0.22f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "ATIVA",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.accent
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val subtitleParts = buildList {
-                                if (summary.location.region.isNotBlank()) add(summary.location.region)
-                                summary.weatherCode?.let { add(WeatherCodeMapper.toLabel(it, summary.isDay)) }
-                            }
-                            Text(
-                                text = subtitleParts.joinToString(" · ").ifBlank { summary.location.country },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            AnimatedVisibility(visible = (summary.rainProbabilityNext6h ?: 0) >= 30) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(top = 4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.WaterDrop,
-                                        contentDescription = null,
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "${summary.rainProbabilityNext6h}% chuva nas próximas 6h",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.accent
-                                    )
-                                }
                             }
                         }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (summary.weatherCode != null) {
-                                WeatherGlyph(
-                                    weatherCode = summary.weatherCode,
-                                    isDay = summary.isDay,
-                                    tint = palette.textPrimary,
-                                    size = 24.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = summary.temperatureC?.let {
-                                    HumanSummaryGenerator.formatTemperature(it, tempUnit)
-                                } ?: "--",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = palette.textPrimary
+                                text = "Atualizar minha localização",
+                                style = TextStyle(
+                                    fontFamily = InterFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = Color.White
+                                )
                             )
-                            if (savedCities.size > 1) {
-                                IconButton(
-                                    onClick = { onRemoveLocation(summary.location.id) },
-                                    modifier = Modifier.testTag("delete_city_${summary.location.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = stringResource(R.string.cd_delete_city),
-                                        tint = palette.textMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            } else {
-                                Spacer(modifier = Modifier.width(10.dp))
-                            }
+                            Text(
+                                text = "Detecta seu bairro ou cidade na hora, sem monitorar depois.",
+                                style = TextStyle(
+                                    fontFamily = InterFont,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.66f)
+                                )
+                            )
                         }
                     }
                 }
-            }
 
-            // Quick suggestions for effortless exploration
-            item(key = "suggestions_header") {
-                Text(
-                    text = "Sugestões",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                    color = palette.textSecondary,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp)
-                )
-            }
-
-            item(key = "suggestions_row") {
+                // Quick suggestions
                 val savedIds = savedCities.map { it.location.id }.toSet()
                 val suggestions = DefaultLocations.SuggestedCities.filter { it.id !in savedIds }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(
-                        suggestions,
-                        key = { index, city -> "suggest_${city.id}_$index" }
-                    ) { _, city ->
-                        LiquidGlassCard(
-                            palette = palette,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            onClick = { onSelectLocation(city) },
-                            modifier = Modifier.testTag("suggest_city_${city.id}")
+                if (suggestions.isNotEmpty()) {
+                    item(key = "suggestions_header") {
+                        Text(
+                            text = "EXPLORAR",
+                            style = TextStyle(
+                                fontFamily = InterFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.8.sp,
+                                color = Color.White.copy(alpha = 0.56f)
+                            ),
+                            modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+                        )
+                    }
+
+                    item(key = "suggestions_row") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(
+                                suggestions,
+                                key = { index, city -> "suggest_${city.id}_$index" }
+                            ) { _, city ->
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.10f))
+                                        .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(color = Color.White.copy(alpha = 0.2f))
+                                        ) { onSelectLocation(city) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .testTag("suggest_city_${city.id}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${city.name}, ${city.region}",
+                                        style = TextStyle(
+                                            fontFamily = InterFont,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            color = Color.White
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "nav_spacer") {
+                    Spacer(modifier = Modifier.navigationBarsPadding())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppleSearchBar(
+    query: String,
+    isSearching: Boolean,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearchDone: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = stringResource(R.string.cd_search_city),
+            tint = Color.White.copy(alpha = 0.58f),
+            modifier = Modifier.size(19.dp)
+        )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = "Buscar cidade ou bairro…",
+                    style = TextStyle(
+                        fontFamily = InterFont,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 16.sp,
+                        color = Color.White.copy(alpha = 0.54f)
+                    ),
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontFamily = InterFont,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 16.sp,
+                    color = Color.White
+                ),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearchDone() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("city_search_input")
+            )
+        }
+        if (isSearching) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp)
+            )
+        } else if (query.isNotEmpty()) {
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.testTag("clear_search_button")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.28f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_clear_search),
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LivingSkyCityCard(
+    summary: CitySummary,
+    isSelected: Boolean,
+    canDelete: Boolean,
+    tempUnit: TemperatureUnit,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val category = summary.weatherCode?.let { WeatherCodeMapper.toCategory(it) } ?: WeatherCategory.CLEAR
+    val cardPalette = remember(category, summary.isDay, summary.temperatureC) {
+        AtmospherePalettes.resolve(
+            category = category,
+            isDay = summary.isDay,
+            temperatureC = summary.temperatureC ?: 22.0
+        )
+    }
+    val shape = RoundedCornerShape(22.dp)
+    val textShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.22f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 6f
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 110.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(cardPalette.skyTop, cardPalette.skyMiddle, cardPalette.skyBottom)
+                )
+            )
+            .border(
+                width = if (isSelected) 1.dp else 0.5.dp,
+                color = if (isSelected) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+                shape = shape
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = Color.White.copy(alpha = 0.20f)),
+                onClick = onSelect
+            )
+            .testTag("saved_city_${summary.location.id}")
+    ) {
+        // Soft atmospheric ambient glow matching the city's weather
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val isSunny = category == WeatherCategory.CLEAR || category == WeatherCategory.PARTLY_CLOUDY
+            if (isSunny && summary.isDay) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0x55FFF2B2), Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.15f),
+                        radius = size.height * 1.1f
+                    ),
+                    center = Offset(size.width * 0.88f, size.height * 0.15f),
+                    radius = size.height * 1.1f
+                )
+            } else if (!summary.isDay) {
+                // Subtle starfield glints
+                drawCircle(Color.White.copy(alpha = 0.45f), 2.2f, Offset(size.width * 0.62f, size.height * 0.22f))
+                drawCircle(Color.White.copy(alpha = 0.32f), 1.6f, Offset(size.width * 0.72f, size.height * 0.42f))
+                drawCircle(Color.White.copy(alpha = 0.4f), 2f, Offset(size.width * 0.54f, size.height * 0.64f))
+                drawCircle(Color.White.copy(alpha = 0.28f), 1.5f, Offset(size.width * 0.84f, size.height * 0.75f))
+            } else if (category == WeatherCategory.RAIN || category == WeatherCategory.HEAVY_RAIN || category == WeatherCategory.THUNDERSTORM || category == WeatherCategory.DRIZZLE) {
+                val streakColor = Color.White.copy(alpha = 0.14f)
+                for (i in 0..9) {
+                    val x = size.width * (0.48f + i * 0.055f)
+                    val y = size.height * ((i * 23) % 70) / 100f
+                    drawLine(streakColor, Offset(x, y), Offset(x - 10f, y + 36f), strokeWidth = 1.6f)
+                }
+            } else {
+                // Gentle cloud haze
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.10f),
+                    radius = size.height * 0.85f,
+                    center = Offset(size.width * 0.75f, size.height * 0.95f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.08f),
+                    radius = size.height * 0.65f,
+                    center = Offset(size.width * 0.90f, size.height * 0.55f)
+                )
+            }
+        }
+
+        // Scrim for guaranteed legibility on bright skies
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Black.copy(alpha = 0.14f), Color.Transparent)
+                    )
+                )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 110.dp)
+                .padding(start = 18.dp, end = if (canDelete) 6.dp else 18.dp, top = 14.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Left: City title + region/GPS + bottom weather condition
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 82.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = summary.location.name,
+                            style = TextStyle(
+                                fontFamily = InterFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 21.sp,
+                                letterSpacing = (-0.3).sp,
+                                color = Color.White,
+                                shadow = textShadow
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (summary.location.isFromGps) {
+                            Icon(
+                                imageVector = Icons.Rounded.NearMe,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    val subtitle = when {
+                        summary.location.isFromGps -> "Minha localização"
+                        summary.location.region.isNotBlank() -> summary.location.region
+                        else -> summary.location.country
+                    }
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            fontFamily = InterFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            color = Color.White.copy(alpha = 0.84f),
+                            shadow = textShadow
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = summary.weatherCode?.let {
+                            WeatherCodeMapper.toLabel(it, summary.isDay)
+                        } ?: "Atualizando…",
+                        style = TextStyle(
+                            fontFamily = InterFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            color = Color.White.copy(alpha = 0.90f),
+                            shadow = textShadow
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    AnimatedVisibility(visible = (summary.rainProbabilityNext6h ?: 0) >= 30) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WaterDrop,
+                                contentDescription = null,
+                                tint = Color(0xFF8FD4FF),
+                                modifier = Modifier.size(12.dp)
+                            )
                             Text(
-                                text = "${city.name}, ${city.region}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.textPrimary
+                                text = "${summary.rainProbabilityNext6h}%",
+                                style = TextStyle(
+                                    fontFamily = InterFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFB5E4FF)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Right: Big thin temp + icon / delete control
+            Column(
+                modifier = Modifier.heightIn(min = 82.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = summary.temperatureC?.let {
+                        HumanSummaryGenerator.formatTemperature(it, tempUnit)
+                    } ?: "--",
+                    style = TextStyle(
+                        fontFamily = InterFont,
+                        fontWeight = FontWeight.Light,
+                        fontSize = 46.sp,
+                        letterSpacing = (-2).sp,
+                        color = Color.White,
+                        shadow = textShadow
+                    ),
+                    modifier = Modifier.padding(end = if (canDelete) 10.dp else 0.dp)
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (summary.weatherCode != null) {
+                        WeatherGlyph(
+                            weatherCode = summary.weatherCode,
+                            isDay = summary.isDay,
+                            tint = Color.White,
+                            size = 20.dp
+                        )
+                    }
+                    if (canDelete) {
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.testTag("delete_city_${summary.location.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.cd_delete_city),
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }

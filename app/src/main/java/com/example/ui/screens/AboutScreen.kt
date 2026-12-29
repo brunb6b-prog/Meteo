@@ -152,7 +152,7 @@ fun AboutScreen(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (availableUpdateVersion != null) palette.accent
                                 else palette.accent.copy(alpha = 0.20f),
-                                contentColor = if (availableUpdateVersion != null) Color(0xFF0A1420)
+                                contentColor = if (availableUpdateVersion != null) palette.onAccent
                                 else palette.accent
                             ),
                             shape = RoundedCornerShape(14.dp),
@@ -247,7 +247,7 @@ fun AboutScreen(
                         Button(
                             onClick = onClearCache,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White.copy(alpha = 0.14f),
+                                containerColor = palette.cardBgAlt,
                                 contentColor = palette.textPrimary
                             ),
                             shape = RoundedCornerShape(14.dp),
@@ -337,7 +337,7 @@ private fun ExpandableInfoCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Color.White.copy(alpha = 0.10f))
+                            .background(palette.divider)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     body.forEachIndexed { idx, paragraph ->

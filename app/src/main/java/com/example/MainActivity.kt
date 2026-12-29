@@ -36,14 +36,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +80,7 @@ import com.example.ui.components.AtmospherePalettes
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.rememberDeviceTilt
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AlertsScreen
 import com.example.ui.screens.CitiesScreen
@@ -176,10 +175,18 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         AtmospherePalettes.resolve(category = category, isDay = isDay, temperatureC = tempC)
     }
 
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = palette.isLightSurface
+        controller.isAppearanceLightNavigationBars = palette.isLightSurface
+    }
+
     if (showLocationRationale) {
         AlertDialog(
             onDismissRequest = { showLocationRationale = false },
-            containerColor = Color(0xFF142235),
+            containerColor = Color(0xFF123966),
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = { Text("Detectar sua localização") },
@@ -203,7 +210,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accent,
-                        contentColor = Color(0xFF0A1420)
+                        contentColor = palette.onAccent
                     ),
                     modifier = Modifier.testTag("confirm_location_rationale_button")
                 ) {
@@ -243,14 +250,25 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         )
     }
 
+    val tiltState = rememberDeviceTilt(enabled = !preferences.reducedMotion)
+    val scrollDimFraction = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(currentTab, showSettings, showAbout) {
+        if (currentTab != AtmosDestination.TODAY || showSettings || showAbout) {
+            scrollDimFraction.floatValue = 0f
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // Dynamic 60fps atmospheric background behind all Liquid Glass surfaces
+        // Surreal living atmospheric sky behind all frosted modules
         AtmosphericBackground(
             category = category,
             isDay = isDay,
             windSpeedKmh = windKmh,
             palette = palette,
-            userReducedMotion = preferences.reducedMotion
+            userReducedMotion = preferences.reducedMotion,
+            tiltState = tiltState,
+            scrollDimFraction = scrollDimFraction
         )
 
         Scaffold(
@@ -392,21 +410,38 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                         availableUpdate = availableUpdate,
                                         showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
                                         onOpenUpdateDialog = viewModel::openUpdateDialog,
-                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                                        onScrollProgressChanged = { scrollDimFraction.floatValue = it }
                                     )
-                                    AtmosDestination.FORECAST -> ForecastScreen(
-                                        uiState = forecastState,
-                                        preferences = preferences,
-                                        palette = palette
-                                    )
-                                    AtmosDestination.ALERTS -> AlertsScreen(
-                                        locationTitle = activeLocation?.displayTitle ?: "Localização",
-                                        officialState = officialAlertsState,
-                                        preventiveAlerts = preventiveAlerts,
-                                        notificationsEnabled = preferences.alertThresholds.notificationsEnabled,
-                                        palette = palette,
-                                        onConfigureAlerts = { showSettings = true }
-                                    )
+                                    AtmosDestination.FORECAST -> Column(modifier = Modifier.fillMaxSize()) {
+                                        SecondarySkyBackRow(
+                                            label = "Voltar ao Tempo",
+                                            onBack = { currentTab = AtmosDestination.TODAY }
+                                        )
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            ForecastScreen(
+                                                uiState = forecastState,
+                                                preferences = preferences,
+                                                palette = palette
+                                            )
+                                        }
+                                    }
+                                    AtmosDestination.ALERTS -> Column(modifier = Modifier.fillMaxSize()) {
+                                        SecondarySkyBackRow(
+                                            label = "Voltar ao Tempo",
+                                            onBack = { currentTab = AtmosDestination.TODAY }
+                                        )
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            AlertsScreen(
+                                                locationTitle = activeLocation?.displayTitle ?: "Localização",
+                                                officialState = officialAlertsState,
+                                                preventiveAlerts = preventiveAlerts,
+                                                notificationsEnabled = preferences.alertThresholds.notificationsEnabled,
+                                                palette = palette,
+                                                onConfigureAlerts = { showSettings = true }
+                                            )
+                                        }
+                                    }
                                     AtmosDestination.CITIES -> CitiesScreen(
                                         searchState = searchState,
                                         savedCities = savedCities,
@@ -428,24 +463,35 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                             } else {
                                                 showLocationRationale = true
                                             }
-                                        }
+                                        },
+                                        onOpenSettings = { showSettings = true },
+                                        onBack = { currentTab = AtmosDestination.TODAY }
                                     )
                                 }
                             }
                         }
 
-                        // Floating Liquid Glass bottom navigation pill for compact/medium screens
-                        if (!isWideScreen && !showSettings && !showAbout) {
-                            AtmosFloatingBottomBar(
+                        // Apple Weather 3-slot bottom toolbar (Alerts bell | live city pager dots | Cities list)
+                        if (!isWideScreen && !showSettings && !showAbout && currentTab != AtmosDestination.CITIES) {
+                            AppleWeatherBottomBar(
                                 currentTab = currentTab,
+                                savedCities = savedCities,
+                                activeLocationId = activeLocation?.id,
                                 activeAlertCount = activeAlertCount,
-                                reducedMotion = preferences.reducedMotion,
                                 palette = palette,
-                                onSelectTab = { currentTab = it },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                                onSelectCity = { loc ->
+                                    viewModel.selectLocation(loc)
+                                    currentTab = AtmosDestination.TODAY
+                                },
+                                onOpenAlerts = {
+                                    currentTab = if (currentTab == AtmosDestination.ALERTS) {
+                                        AtmosDestination.TODAY
+                                    } else {
+                                        AtmosDestination.ALERTS
+                                    }
+                                },
+                                onOpenCities = { currentTab = AtmosDestination.CITIES },
+                                modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }
                     }
@@ -456,106 +502,180 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
 }
 
 @Composable
-private fun AtmosFloatingBottomBar(
+private fun SecondarySkyBackRow(
+    label: String,
+    onBack: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.material3.TextButton(
+            onClick = onBack,
+            modifier = Modifier.testTag("secondary_back_button")
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleWeatherBottomBar(
     currentTab: AtmosDestination,
+    savedCities: List<com.example.domain.model.CitySummary>,
+    activeLocationId: String?,
     activeAlertCount: Int,
-    reducedMotion: Boolean,
     palette: AtmosphericPalette,
-    onSelectTab: (AtmosDestination) -> Unit,
+    onSelectCity: (com.example.domain.model.WeatherLocation) -> Unit,
+    onOpenAlerts: () -> Unit,
+    onOpenCities: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LiquidGlassCard(
-        palette = palette,
-        shape = RoundedCornerShape(34.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-        emphasis = 1.25f,
-        reducedMotion = reducedMotion,
+    val isAlertsActive = currentTab == AtmosDestination.ALERTS
+    val activeIndex = remember(savedCities, activeLocationId) {
+        savedCities.indexOfFirst { it.location.id == activeLocationId }.coerceAtLeast(0)
+    }
+    // Window up to 7 dots around the active city so the bar never overflows
+    val visibleRange = remember(savedCities.size, activeIndex) {
+        val total = savedCities.size
+        if (total <= 7) {
+            0 until total
+        } else {
+            val start = (activeIndex - 3).coerceIn(0, total - 7)
+            start until (start + 7)
+        }
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 390.dp)
+            .background(palette.skyBottom.copy(alpha = 0.80f))
             .testTag("floating_bottom_nav")
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val count = AtmosDestination.entries.size
-            val slotWidth = maxWidth / count
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val targetOffsetPx = with(density) { (slotWidth * currentTab.ordinal).toPx() }
-            val indicatorOffsetPx by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = targetOffsetPx,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.82f,
-                    stiffness = 400f
-                ),
-                label = "dockIndicatorOffset"
-            )
-
-            // Sleek active accent-tinted pill behind active tab (GPU translation)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(Color.White.copy(alpha = 0.24f))
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(54.dp)
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left: Alerts bell with optional amber dot
             Box(
                 modifier = Modifier
-                    .width(slotWidth)
-                    .height(50.dp)
-                    .graphicsLayer { translationX = indicatorOffsetPx }
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(palette.accent.copy(alpha = 0.18f))
-            )
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = androidx.compose.material3.ripple(
+                            color = Color.White.copy(alpha = 0.20f)
+                        ),
+                        onClick = onOpenAlerts
+                    )
+                    .testTag("nav_alerts"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box {
+                    Icon(
+                        imageVector = if (isAlertsActive) Icons.Rounded.Notifications else Icons.Outlined.Notifications,
+                        contentDescription = "Alertas",
+                        tint = if (isAlertsActive) Color.White else Color.White.copy(alpha = 0.86f),
+                        modifier = Modifier.size(23.dp)
+                    )
+                    if (activeAlertCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(AtmosAlertAmber)
+                        )
+                    }
+                }
+            }
 
+            // Center: Interactive city pager dots (GPS arrow for current-location city)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AtmosDestination.entries.forEach { dest ->
-                    val selected = dest == currentTab
-                    val icon = when (dest) {
-                        AtmosDestination.TODAY -> if (selected) Icons.Rounded.WbSunny else Icons.Outlined.WbSunny
-                        AtmosDestination.FORECAST -> if (selected) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth
-                        AtmosDestination.ALERTS -> if (selected) Icons.Rounded.Notifications else Icons.Outlined.Notifications
-                        AtmosDestination.CITIES -> if (selected) Icons.Rounded.LocationCity else Icons.Outlined.LocationCity
-                    }
+                visibleRange.forEach { idx ->
+                    val summary = savedCities[idx]
+                    val isCurrentCity = currentTab == AtmosDestination.TODAY &&
+                        summary.location.id == activeLocationId
+                    val tint = if (isCurrentCity) Color.White else Color.White.copy(alpha = 0.38f)
+
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .size(width = 24.dp, height = 48.dp)
+                            .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                 indication = null
-                            ) { onSelectTab(dest) }
-                            .testTag("nav_${dest.name.lowercase()}"),
+                            ) { onSelectCity(summary.location) }
+                            .testTag("city_dot_$idx"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Box {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = dest.label,
-                                    tint = if (selected) palette.accent else palette.textMuted,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                if (dest == AtmosDestination.ALERTS && activeAlertCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.TopEnd)
-                                            .clip(CircleShape)
-                                            .background(AtmosAlertAmber)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = dest.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                ),
-                                color = if (selected) palette.accent else palette.textMuted
+                        if (summary.location.isFromGps) {
+                            Icon(
+                                imageVector = Icons.Rounded.NearMe,
+                                contentDescription = summary.location.name,
+                                tint = tint,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isCurrentCity) 7.dp else 6.dp)
+                                    .clip(CircleShape)
+                                    .background(tint)
                             )
                         }
                     }
                 }
+            }
+
+            // Right: Stacked living-sky cities list button
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = androidx.compose.material3.ripple(
+                            color = Color.White.copy(alpha = 0.20f)
+                        ),
+                        onClick = onOpenCities
+                    )
+                    .testTag("nav_cities"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                    contentDescription = "Cidades",
+                    tint = Color.White.copy(alpha = 0.90f),
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     }
@@ -568,6 +688,13 @@ private fun AtmosSideRail(
     palette: AtmosphericPalette,
     onSelectTab: (AtmosDestination) -> Unit
 ) {
+    val destinations = remember {
+        listOf(
+            AtmosDestination.TODAY,
+            AtmosDestination.ALERTS,
+            AtmosDestination.CITIES
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxHeight()
@@ -578,20 +705,21 @@ private fun AtmosSideRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        AtmosDestination.entries.forEach { dest ->
-            val selected = dest == currentTab
+        destinations.forEach { dest ->
+            val selected = dest == currentTab ||
+                (dest == AtmosDestination.TODAY && currentTab == AtmosDestination.FORECAST)
             val icon = when (dest) {
-                AtmosDestination.TODAY -> if (selected) Icons.Rounded.WbSunny else Icons.Outlined.WbSunny
-                AtmosDestination.FORECAST -> if (selected) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth
+                AtmosDestination.TODAY, AtmosDestination.FORECAST -> Icons.Rounded.NearMe
                 AtmosDestination.ALERTS -> if (selected) Icons.Rounded.Notifications else Icons.Outlined.Notifications
-                AtmosDestination.CITIES -> if (selected) Icons.Rounded.LocationCity else Icons.Outlined.LocationCity
+                AtmosDestination.CITIES -> Icons.AutoMirrored.Rounded.FormatListBulleted
             }
+            val label = if (dest == AtmosDestination.TODAY) "Tempo" else dest.label
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (selected) palette.cardBgAlt else Color.Transparent)
                     .clickable { onSelectTab(dest) }
                     .testTag("rail_${dest.name.lowercase()}"),
                 contentAlignment = Alignment.Center
@@ -600,7 +728,7 @@ private fun AtmosSideRail(
                     Box {
                         Icon(
                             imageVector = icon,
-                            contentDescription = dest.label,
+                            contentDescription = label,
                             tint = if (selected) palette.textPrimary else palette.textMuted,
                             modifier = Modifier.size(22.dp)
                         )
@@ -616,7 +744,7 @@ private fun AtmosSideRail(
                     }
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = dest.label,
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) palette.textPrimary else palette.textMuted
                     )

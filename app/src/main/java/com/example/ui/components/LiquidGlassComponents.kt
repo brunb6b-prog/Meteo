@@ -28,13 +28,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -42,15 +40,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Refined borderless frosted tonal panel — ultra-soft hairline rim, deep translucent fill,
- * generous corners, and GPU-friendly spring press feedback.
+ * Apple Weather style translucent sky-tinted module card.
+ * Soft subtle fill with a razor 0.5dp white top/outer rim so the living sky shines through cleanly.
  */
 @Composable
 fun LiquidGlassCard(
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     emphasis: Float = 1.0f,
     glidingSheen: Boolean = false,
     reducedMotion: Boolean = false,
@@ -60,27 +58,13 @@ fun LiquidGlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null && !reducedMotion) 0.978f else 1f,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
-        label = "glassPressScale"
+        targetValue = if (isPressed && onClick != null && !reducedMotion) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+        label = "modulePressScale"
     )
 
-    val fillBrush = remember(palette, emphasis) {
-        Brush.verticalGradient(
-            colors = listOf(
-                palette.glassTintTop.copy(alpha = (palette.glassTintTop.alpha * emphasis).coerceAtMost(0.24f)),
-                palette.glassTintBottom.copy(alpha = (palette.glassTintBottom.alpha * emphasis).coerceAtMost(0.16f))
-            )
-        )
-    }
-    val edgeBrush = remember(palette) {
-        Brush.verticalGradient(
-            colors = listOf(
-                palette.glassEdgeTop.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.05f),
-                Color.Transparent
-            )
-        )
+    val bgColor = remember(palette, emphasis) {
+        palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis).coerceIn(0.18f, 0.55f))
     }
 
     val baseModifier = modifier
@@ -91,14 +75,15 @@ fun LiquidGlassCard(
             }
         }
         .clip(shape)
-        .background(Color(0x2B050912))
-        .background(fillBrush)
-        .border(width = 0.6.dp, brush = edgeBrush, shape = shape)
+        .background(bgColor)
+        .border(width = 0.5.dp, color = palette.glassEdgeTop, shape = shape)
         .let { m ->
             if (onClick != null) {
                 m.clickable(
                     interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple(color = Color.White.copy(alpha = 0.16f)),
+                    indication = androidx.compose.material3.ripple(
+                        color = Color.White.copy(alpha = 0.16f)
+                    ),
                     onClick = onClick
                 )
             } else m
@@ -140,11 +125,11 @@ fun RollingMetricText(
         targetState = text,
         transitionSpec = {
             (slideInVertically(
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 340f)
             ) { it / 2 } + fadeIn(tween(200))) togetherWith
                 (slideOutVertically(
-                    animationSpec = tween(160, easing = FastOutSlowInEasing)
-                ) { -it / 2 } + fadeOut(tween(140)))
+                    animationSpec = tween(150, easing = FastOutSlowInEasing)
+                ) { -it / 2 } + fadeOut(tween(130)))
         },
         label = "rollingMetric",
         modifier = modifier
@@ -153,51 +138,45 @@ fun RollingMetricText(
     }
 }
 
+/**
+ * Clean Apple Weather inspired logo mark matching the sky-blue sun-and-cloud icon.
+ */
 @Composable
 fun AtmosLogoMark(
     modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
-    primaryColor: Color = Color(0xFFF6F7F9),
-    secondaryColor: Color = Color(0xFFF3D29B)
+    size: Dp = 26.dp,
+    primaryColor: Color = Color(0xFFFFFFFF),
+    secondaryColor: Color = Color(0xFFFFD15C)
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val stroke = w * 0.10f
-        val cx = w * 0.5f
-        val cy = h * 0.5f
 
-        drawArc(
-            color = primaryColor,
-            startAngle = 180f,
-            sweepAngle = 115f,
-            useCenter = false,
-            topLeft = Offset(cx - w * 0.31f, cy - h * 0.31f),
-            size = Size(w * 0.62f, h * 0.62f),
-            style = Stroke(width = stroke, cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = primaryColor,
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(cx - w * 0.19f, cy - h * 0.19f),
-            size = Size(w * 0.38f, h * 0.38f),
-            style = Stroke(width = stroke, cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = secondaryColor,
-            startAngle = 0f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(cx - w * 0.42f, cy - h * 0.42f),
-            size = Size(w * 0.84f, h * 0.84f),
-            style = Stroke(width = stroke, cap = StrokeCap.Round)
-        )
         drawCircle(
             color = secondaryColor,
-            radius = w * 0.095f,
-            center = Offset(cx + w * 0.25f, cy - h * 0.24f)
+            radius = w * 0.25f,
+            center = Offset(w * 0.39f, h * 0.40f)
+        )
+        drawCircle(
+            color = primaryColor,
+            radius = w * 0.22f,
+            center = Offset(w * 0.56f, h * 0.51f)
+        )
+        drawCircle(
+            color = primaryColor,
+            radius = w * 0.16f,
+            center = Offset(w * 0.36f, h * 0.60f)
+        )
+        drawCircle(
+            color = primaryColor,
+            radius = w * 0.14f,
+            center = Offset(w * 0.74f, h * 0.62f)
+        )
+        drawRoundRect(
+            color = primaryColor,
+            topLeft = Offset(w * 0.20f, h * 0.58f),
+            size = Size(w * 0.68f, h * 0.20f),
+            cornerRadius = CornerRadius(h * 0.10f, h * 0.10f)
         )
     }
 }

@@ -599,8 +599,8 @@ private fun UnitChip(
         label = { Text(text = label, maxLines = 1, softWrap = false) },
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = palette.accent,
-            selectedLabelColor = Color(0xFF0A1420),
-            containerColor = Color.White.copy(alpha = 0.08f),
+            selectedLabelColor = palette.onAccent,
+            containerColor = palette.cardBgAlt,
             labelColor = palette.textPrimary
         ),
         modifier = Modifier.testTag(testTag)
@@ -639,10 +639,10 @@ private fun SettingSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF0A1420),
+                checkedThumbColor = palette.onAccent,
                 checkedTrackColor = palette.accent,
                 uncheckedThumbColor = palette.textSecondary,
-                uncheckedTrackColor = Color.White.copy(alpha = 0.14f)
+                uncheckedTrackColor = palette.track
             ),
             modifier = Modifier.testTag(testTag)
         )

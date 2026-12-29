@@ -60,24 +60,12 @@ fun AppUpdateDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(30.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xF5121A29),
-                            Color(0xF50B111C)
-                        )
-                    )
-                )
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xF511325B))
                 .border(
-                    width = 0.75.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            palette.accent.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.08f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(30.dp)
+                    width = 1.dp,
+                    color = palette.divider,
+                    shape = RoundedCornerShape(26.dp)
                 )
                 .padding(horizontal = 22.dp, vertical = 24.dp)
                 .testTag("app_update_dialog")
@@ -119,7 +107,7 @@ fun AppUpdateDialog(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.09f))
+                        .background(palette.cardBgAlt)
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
                     Text(
@@ -138,7 +126,7 @@ fun AppUpdateDialog(
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.05f))
+                        .background(palette.cardBgAlt)
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp)
                 ) {

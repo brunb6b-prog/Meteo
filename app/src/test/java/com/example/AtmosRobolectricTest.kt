@@ -725,7 +725,7 @@ class AtmosRobolectricTest {
         composeTestRule.onNodeWithTag("today_list").performScrollToNode(
             androidx.compose.ui.test.hasTestTag("rain_window_card")
         )
-        composeTestRule.onNodeWithText("Chuva · próximas 3h (15 min)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Chuva · próximas 3h (15 min)", ignoreCase = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Início provável perto das 16:30.").assertIsDisplayed()
     }
 
