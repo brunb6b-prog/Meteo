@@ -114,3 +114,14 @@ jobs:
           files: ${{ env.ASSET_NAME }}
           generate_release_notes: true
           make_latest: "true"
+
+      - name: Write summary link
+        shell: bash
+        run: |
+          if [ "$SHOULD_RELEASE" = "true" ]; then
+            echo "### Release publica criada: ATMOS ${RELEASE_TAG}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Download direto (sem login): https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Nenhuma Release nova criada" >> "$GITHUB_STEP_SUMMARY"
+            echo "A tag \`${RELEASE_TAG}\` ja existe. Aumente \`versionName\` (e \`versionCode\`) em \`app/build.gradle.kts\` para publicar uma nova Release publica automaticamente." >> "$GITHUB_STEP_SUMMARY"
+          fi

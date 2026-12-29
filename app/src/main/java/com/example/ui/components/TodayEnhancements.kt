@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -273,8 +274,9 @@ fun DiscreetUpdateBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(palette.accent.copy(alpha = 0.14f))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF0B2545).copy(alpha = 0.52f))
+            .border(0.7.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
             .clickable(onClick = onOpenDetails)
             .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
             .testTag("discreet_update_banner"),
@@ -283,22 +285,22 @@ fun DiscreetUpdateBanner(
         Icon(
             imageVector = Icons.Rounded.SystemUpdate,
             contentDescription = null,
-            tint = palette.accent,
+            tint = com.example.ui.theme.AtmosAlertAmber,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = "Nova versão ${info.latestVersion} disponível",
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = palette.textPrimary,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "Ver",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.accent,
+            text = "Baixar",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = com.example.ui.theme.AtmosAlertAmber,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         IconButton(
@@ -308,7 +310,7 @@ fun DiscreetUpdateBanner(
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Dispensar aviso de atualização",
-                tint = palette.textMuted,
+                tint = Color.White.copy(alpha = 0.72f),
                 modifier = Modifier.size(16.dp)
             )
         }

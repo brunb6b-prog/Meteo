@@ -180,6 +180,17 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         viewModel.consumeStatusBanner()
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.checkForAppUpdateIfStale()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     if (!showSettings && !showAbout && currentTab != AtmosDestination.TODAY) {
         BackHandler { currentTab = AtmosDestination.TODAY }
     }

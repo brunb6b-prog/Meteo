@@ -114,6 +114,7 @@ class AtmosViewModel(
 
     private val searchQueryFlow = MutableStateFlow("")
     private var lastNotifiedAlertKey: String? = null
+    private var lastUpdateCheckEpochMs: Long = 0L
     private var activeLoadJob: Job? = null
 
     val preferences: StateFlow<UserPreferences> = preferencesStore.preferencesFlow
@@ -188,10 +189,18 @@ class AtmosViewModel(
         }
     }
 
+    fun checkForAppUpdateIfStale(maxAgeMs: Long = 15 * 60 * 1000L) {
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheckEpochMs >= maxAgeMs) {
+            checkForAppUpdate(userInitiated = false)
+        }
+    }
+
     fun checkForAppUpdate(userInitiated: Boolean = true) {
         if (_isCheckingUpdate.value) return
         viewModelScope.launch {
             _isCheckingUpdate.value = true
+            lastUpdateCheckEpochMs = System.currentTimeMillis()
             try {
                 when (val result = updateChecker.checkForUpdate()) {
                     is AppUpdateCheckResult.UpdateAvailable -> {
@@ -248,6 +257,7 @@ class AtmosViewModel(
         val current = _activeLocation.value ?: return
         repository.resetNetworkBreakers()
         loadWeatherFor(current, showLoadingIfEmpty = false, forceRefresh = true)
+        checkForAppUpdateIfStale(maxAgeMs = 60_000L)
     }
 
     fun selectLocation(location: WeatherLocation, saveAsPrimary: Boolean = true) {
