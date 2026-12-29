@@ -6,6 +6,7 @@ import com.example.data.remote.dto.InmetAlertsResponse
 import com.example.data.remote.dto.NwsAlertsResponse
 import com.example.data.remote.dto.OpenMeteoForecastResponse
 import com.example.data.remote.dto.OpenMeteoModelComparisonResponse
+import com.example.data.remote.dto.PhotonGeocodingResponse
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Query
@@ -56,10 +57,18 @@ interface OpenMeteoGeocodingApi {
     @GET("v1/search")
     suspend fun searchCities(
         @Query("name") query: String,
-        @Query("count") count: Int = 10,
+        @Query("count") count: Int = 20,
         @Query("language") language: String = "pt",
         @Query("format") format: String = "json"
     ): GeocodingResponse
+}
+
+interface PhotonGeocodingApi {
+    @GET("api/")
+    suspend fun searchPlaces(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 12
+    ): PhotonGeocodingResponse
 }
 
 interface NwsAlertsApi {

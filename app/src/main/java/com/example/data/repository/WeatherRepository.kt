@@ -13,6 +13,7 @@ import com.example.data.remote.NwsAlertsApi
 import com.example.data.remote.OpenMeteoAirQualityApi
 import com.example.data.remote.OpenMeteoForecastApi
 import com.example.data.remote.OpenMeteoGeocodingApi
+import com.example.data.remote.PhotonGeocodingApi
 import com.example.data.remote.dto.OpenMeteoForecastResponse
 import com.example.domain.model.AirQualityData
 import com.example.domain.model.AlertSeverity
@@ -57,6 +58,7 @@ class WeatherRepository(
     private val forecastApi: OpenMeteoForecastApi = NetworkModule.forecastApi,
     private val airQualityApi: OpenMeteoAirQualityApi = NetworkModule.airQualityApi,
     private val geocodingApi: OpenMeteoGeocodingApi = NetworkModule.geocodingApi,
+    private val photonGeocodingApi: PhotonGeocodingApi = NetworkModule.photonGeocodingApi,
     private val nwsAlertsApi: NwsAlertsApi = NetworkModule.nwsAlertsApi,
     private val inmetAlertsApi: InmetAlertsApi = NetworkModule.inmetAlertsApi,
     private val circuitBreaker: ServiceCircuitBreaker = NetworkResilience.defaultBreaker
@@ -302,13 +304,15 @@ class WeatherRepository(
         withContext(Dispatchers.IO) {
             val clean = WeatherSecurityValidator.sanitizeSearchQuery(rawQuery)
             if (clean.length < 2) return@withContext Result.success(emptyList())
-            runCatching {
+
+            val parsed = parseSearchQuery(clean)
+            val openMeteoAttempt = runCatching {
                 val response = NetworkResilience.execute(
                     serviceKey = SERVICE_GEOCODING,
                     maxAttempts = 2,
                     breaker = circuitBreaker
                 ) {
-                    geocodingApi.searchCities(query = clean)
+                    geocodingApi.searchCities(query = parsed.placeQuery, count = 20)
                 }
                 response.results.orEmpty().mapNotNull { dto ->
                     val name = WeatherSecurityValidator.sanitizeFeedText(dto.name, 80)
@@ -328,9 +332,123 @@ class WeatherRepository(
                         longitude = lon,
                         timezone = dto.timezone?.take(64).orEmpty().ifBlank { "auto" }
                     )
-                }.distinctBy { it.id }
+                }
+            }
+
+            val openMeteoResults = openMeteoAttempt.getOrDefault(emptyList())
+            val needsBroaderLookup = openMeteoResults.size < 6 ||
+                parsed.regionHint != null ||
+                clean.contains(' ') ||
+                openMeteoAttempt.isFailure
+
+            val photonAttempt = if (needsBroaderLookup) {
+                runCatching {
+                    val response = NetworkResilience.execute(
+                        serviceKey = SERVICE_PHOTON_GEOCODING,
+                        maxAttempts = 2,
+                        breaker = circuitBreaker
+                    ) {
+                        photonGeocodingApi.searchPlaces(query = clean, limit = 12)
+                    }
+                    response.features.orEmpty().mapNotNull { feature ->
+                        val props = feature.properties ?: return@mapNotNull null
+                        val coords = feature.geometry?.coordinates ?: return@mapNotNull null
+                        if (coords.size < 2) return@mapNotNull null
+                        val lon = coords[0]
+                        val lat = coords[1]
+                        if (!WeatherSecurityValidator.isValidCoordinates(lat, lon)) return@mapNotNull null
+
+                        val primaryName = WeatherSecurityValidator.sanitizeFeedText(
+                            props.name ?: props.district ?: props.city ?: props.county,
+                            80
+                        )
+                        if (primaryName.isBlank()) return@mapNotNull null
+
+                        val cityPart = WeatherSecurityValidator.sanitizeFeedText(props.city, 50)
+                        val statePart = WeatherSecurityValidator.sanitizeFeedText(props.state, 50)
+                        val regionLabel = buildList {
+                            if (cityPart.isNotBlank() && !cityPart.equals(primaryName, ignoreCase = true)) {
+                                add(cityPart)
+                            }
+                            if (statePart.isNotBlank()) add(statePart)
+                        }.joinToString(", ").take(60)
+
+                        val country = WeatherSecurityValidator.sanitizeFeedText(props.country, 60)
+                        val countryCode = props.countryCode.orEmpty().uppercase(Locale.ROOT).take(4)
+                        WeatherLocation(
+                            id = "osm_${props.osmId ?: WeatherSecurityValidator.locationKey(lat, lon)}",
+                            name = primaryName,
+                            region = regionLabel,
+                            country = country,
+                            countryCode = countryCode,
+                            latitude = lat,
+                            longitude = lon,
+                            timezone = "auto"
+                        )
+                    }
+                }
+            } else {
+                Result.success(emptyList())
+            }
+
+            val photonResults = photonAttempt.getOrDefault(emptyList())
+            val combined = (openMeteoResults + photonResults)
+                .distinctBy { it.id }
+                .distinctBy {
+                    val latBucket = (it.latitude * 100.0).toInt()
+                    val lonBucket = (it.longitude * 100.0).toInt()
+                    "${it.name.lowercase(Locale.ROOT)}_${latBucket}_${lonBucket}"
+                }
+
+            val ranked = combined.sortedWith(
+                compareByDescending<WeatherLocation> { loc ->
+                    matchesRegionHint(loc, parsed.regionHint)
+                }.thenByDescending { loc ->
+                    loc.name.equals(parsed.placeQuery, ignoreCase = true)
+                }.thenByDescending { loc ->
+                    loc.countryCode.equals("BR", ignoreCase = true)
+                }
+            ).take(20)
+
+            if (ranked.isEmpty() && openMeteoAttempt.isFailure && photonAttempt.isFailure) {
+                Result.failure(openMeteoAttempt.exceptionOrNull() ?: photonAttempt.exceptionOrNull()!!)
+            } else {
+                Result.success(ranked)
             }
         }
+
+    private data class ParsedPlaceQuery(
+        val placeQuery: String,
+        val regionHint: String?
+    )
+
+    private fun parseSearchQuery(clean: String): ParsedPlaceQuery {
+        // Support "Campinas, SP", "Niterói - RJ", "Uberlândia/MG"
+        val split = Regex("^(.+?)\\s*[,\\-/]\\s*([\\p{L}\\s]{2,25})$").find(clean)
+        if (split != null) {
+            val place = split.groupValues[1].trim()
+            val region = split.groupValues[2].trim()
+            if (place.length >= 2) {
+                return ParsedPlaceQuery(placeQuery = place, regionHint = region)
+            }
+        }
+        return ParsedPlaceQuery(placeQuery = clean, regionHint = null)
+    }
+
+    private fun matchesRegionHint(location: WeatherLocation, hint: String?): Boolean {
+        if (hint.isNullOrBlank()) return false
+        val normalizedHint = hint.trim().uppercase(Locale.ROOT)
+        val expanded = BR_STATE_NAMES[normalizedHint]
+        val regionLower = location.region.lowercase(Locale.ROOT)
+        val countryLower = location.country.lowercase(Locale.ROOT)
+        return when {
+            expanded != null && regionLower.contains(expanded.lowercase(Locale.ROOT)) -> true
+            regionLower.contains(hint.trim().lowercase(Locale.ROOT)) -> true
+            countryLower.contains(hint.trim().lowercase(Locale.ROOT)) -> true
+            location.countryCode.equals(normalizedHint, ignoreCase = true) -> true
+            else -> false
+        }
+    }
 
     suspend fun fetchOfficialAlerts(
         location: WeatherLocation,
@@ -783,8 +901,39 @@ class WeatherRepository(
         private const val SERVICE_AIR_QUALITY = "air_quality"
         private const val SERVICE_MODEL_COMPARISON = "model_comparison"
         private const val SERVICE_GEOCODING = "geocoding"
+        private const val SERVICE_PHOTON_GEOCODING = "photon_geocoding"
         private const val SERVICE_INMET_ALERTS = "inmet_alerts"
         private const val SERVICE_NWS_ALERTS = "nws_alerts"
+
+        private val BR_STATE_NAMES = mapOf(
+            "AC" to "Acre",
+            "AL" to "Alagoas",
+            "AP" to "Amapá",
+            "AM" to "Amazonas",
+            "BA" to "Bahia",
+            "CE" to "Ceará",
+            "DF" to "Distrito Federal",
+            "ES" to "Espírito Santo",
+            "GO" to "Goiás",
+            "MA" to "Maranhão",
+            "MT" to "Mato Grosso",
+            "MS" to "Mato Grosso do Sul",
+            "MG" to "Minas Gerais",
+            "PA" to "Pará",
+            "PB" to "Paraíba",
+            "PR" to "Paraná",
+            "PE" to "Pernambuco",
+            "PI" to "Piauí",
+            "RJ" to "Rio de Janeiro",
+            "RN" to "Rio Grande do Norte",
+            "RS" to "Rio Grande do Sul",
+            "RO" to "Rondônia",
+            "RR" to "Roraima",
+            "SC" to "Santa Catarina",
+            "SP" to "São Paulo",
+            "SE" to "Sergipe",
+            "TO" to "Tocantins"
+        )
 
         fun isSnapshotFresh(
             fetchedAtEpochMs: Long,

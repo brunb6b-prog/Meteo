@@ -59,6 +59,10 @@ object NetworkModule {
         buildRetrofit("https://geocoding-api.open-meteo.com/").create(OpenMeteoGeocodingApi::class.java)
     }
 
+    val photonGeocodingApi: PhotonGeocodingApi by lazy {
+        buildRetrofit("https://photon.komoot.io/", alertsOkHttpClient).create(PhotonGeocodingApi::class.java)
+    }
+
     val nwsAlertsApi: NwsAlertsApi by lazy {
         buildRetrofit("https://api.weather.gov/", alertsOkHttpClient).create(NwsAlertsApi::class.java)
     }

@@ -116,3 +116,32 @@ data class GeocodingResultDto(
     val admin1: String? = null,
     val timezone: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class PhotonGeocodingResponse(
+    val features: List<PhotonFeatureDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PhotonFeatureDto(
+    val geometry: PhotonGeometryDto? = null,
+    val properties: PhotonPropertiesDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PhotonGeometryDto(
+    val coordinates: List<Double>? = null // [lon, lat]
+)
+
+@JsonClass(generateAdapter = true)
+data class PhotonPropertiesDto(
+    @Json(name = "osm_id") val osmId: Long? = null,
+    val name: String? = null,
+    val city: String? = null,
+    val district: String? = null,
+    val county: String? = null,
+    val state: String? = null,
+    val country: String? = null,
+    @Json(name = "countrycode") val countryCode: String? = null,
+    val type: String? = null
+)
