@@ -52,6 +52,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,15 +62,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.model.ForecastUiState
@@ -80,6 +90,8 @@ import com.example.ui.components.AtmospherePalettes
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LocalWeatherAtmosphere
+import com.example.ui.components.WeatherAtmosphereState
 import com.example.ui.components.rememberDeviceTilt
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AlertsScreen
@@ -252,6 +264,14 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
 
     val tiltState = rememberDeviceTilt(enabled = !preferences.reducedMotion)
     val scrollDimFraction = remember { mutableFloatStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
+    val atmosphereState = remember(category, isDay, preferences.reducedMotion) {
+        WeatherAtmosphereState(
+            category = category,
+            isDay = isDay,
+            reducedMotion = preferences.reducedMotion
+        )
+    }
 
     LaunchedEffect(currentTab, showSettings, showAbout) {
         if (currentTab != AtmosDestination.TODAY || showSettings || showAbout) {
@@ -259,6 +279,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
         }
     }
 
+    CompositionLocalProvider(LocalWeatherAtmosphere provides atmosphereState) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Surreal living atmospheric sky behind all frosted modules
         AtmosphericBackground(
@@ -381,38 +402,111 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                 val tab = AtmosDestination.entries.firstOrNull { "tab_${it.name}" == key }
                                     ?: currentTab
                                 when (tab) {
-                                    AtmosDestination.TODAY -> TodayScreen(
-                                        uiState = forecastState,
-                                        officialAlerts = officialAlertsState.alerts,
-                                        preventiveAlerts = preventiveAlerts,
-                                        preferences = preferences,
-                                        palette = palette,
-                                        onRefresh = viewModel::refreshCurrent,
-                                        onOpenCities = { currentTab = AtmosDestination.CITIES },
-                                        onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
-                                        onOpenForecast = { currentTab = AtmosDestination.FORECAST },
-                                        onOpenSettings = { showSettings = true },
-                                        savedCities = savedCities,
-                                        onSelectLocation = { loc -> viewModel.selectLocation(loc) },
-                                        onShareWeather = { snap ->
-                                            scope.launch {
-                                                val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
-                                                    context = context,
-                                                    snapshot = snap,
-                                                    tempUnit = preferences.temperatureUnit,
-                                                    palette = palette
-                                                )
-                                                if (!ok) {
-                                                    viewModel.showStatusMessage("Não foi possível compartilhar agora.")
+                                    AtmosDestination.TODAY -> {
+                                        if (savedCities.size > 1) {
+                                            val activeIdx = remember(savedCities, activeLocation?.id) {
+                                                savedCities.indexOfFirst { it.location.id == activeLocation?.id }
+                                                    .coerceAtLeast(0)
+                                            }
+                                            val pagerState = rememberPagerState(
+                                                initialPage = activeIdx,
+                                                pageCount = { savedCities.size }
+                                            )
+                                            LaunchedEffect(activeIdx) {
+                                                if (pagerState.currentPage != activeIdx && activeIdx < savedCities.size) {
+                                                    pagerState.animateScrollToPage(activeIdx)
                                                 }
                                             }
-                                        },
-                                        availableUpdate = availableUpdate,
-                                        showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
-                                        onOpenUpdateDialog = viewModel::openUpdateDialog,
-                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
-                                        onScrollProgressChanged = { scrollDimFraction.floatValue = it }
-                                    )
+                                            LaunchedEffect(pagerState, savedCities) {
+                                                snapshotFlow { pagerState.settledPage }.collect { page ->
+                                                    val targetCity = savedCities.getOrNull(page)?.location
+                                                    if (targetCity != null && targetCity.id != activeLocation?.id) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        viewModel.selectLocation(targetCity)
+                                                    }
+                                                }
+                                            }
+                                            HorizontalPager(
+                                                state = pagerState,
+                                                beyondViewportPageCount = 1,
+                                                modifier = Modifier.fillMaxSize()
+                                            ) { page ->
+                                                val pageSummary = savedCities.getOrNull(page)
+                                                if (pageSummary != null && pageSummary.location.id == activeLocation?.id) {
+                                                    TodayScreen(
+                                                        uiState = forecastState,
+                                                        officialAlerts = officialAlertsState.alerts,
+                                                        preventiveAlerts = preventiveAlerts,
+                                                        preferences = preferences,
+                                                        palette = palette,
+                                                        onRefresh = viewModel::refreshCurrent,
+                                                        onOpenCities = { currentTab = AtmosDestination.CITIES },
+                                                        onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
+                                                        onOpenForecast = { currentTab = AtmosDestination.FORECAST },
+                                                        onOpenSettings = { showSettings = true },
+                                                        savedCities = savedCities,
+                                                        onSelectLocation = { loc -> viewModel.selectLocation(loc) },
+                                                        onShareWeather = { snap ->
+                                                            scope.launch {
+                                                                val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
+                                                                    context = context,
+                                                                    snapshot = snap,
+                                                                    tempUnit = preferences.temperatureUnit,
+                                                                    palette = palette
+                                                                )
+                                                                if (!ok) {
+                                                                    viewModel.showStatusMessage("Não foi possível compartilhar agora.")
+                                                                }
+                                                            }
+                                                        },
+                                                        availableUpdate = availableUpdate,
+                                                        showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
+                                                        onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                                                        onScrollProgressChanged = { scrollDimFraction.floatValue = it }
+                                                    )
+                                                } else if (pageSummary != null) {
+                                                    SwipeCityPreviewPage(
+                                                        summary = pageSummary,
+                                                        tempUnit = preferences.temperatureUnit
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            TodayScreen(
+                                                uiState = forecastState,
+                                                officialAlerts = officialAlertsState.alerts,
+                                                preventiveAlerts = preventiveAlerts,
+                                                preferences = preferences,
+                                                palette = palette,
+                                                onRefresh = viewModel::refreshCurrent,
+                                                onOpenCities = { currentTab = AtmosDestination.CITIES },
+                                                onOpenAlerts = { currentTab = AtmosDestination.ALERTS },
+                                                onOpenForecast = { currentTab = AtmosDestination.FORECAST },
+                                                onOpenSettings = { showSettings = true },
+                                                savedCities = savedCities,
+                                                onSelectLocation = { loc -> viewModel.selectLocation(loc) },
+                                                onShareWeather = { snap ->
+                                                    scope.launch {
+                                                        val ok = com.example.ui.share.WeatherShareCardGenerator.shareWeatherCard(
+                                                            context = context,
+                                                            snapshot = snap,
+                                                            tempUnit = preferences.temperatureUnit,
+                                                            palette = palette
+                                                        )
+                                                        if (!ok) {
+                                                            viewModel.showStatusMessage("Não foi possível compartilhar agora.")
+                                                        }
+                                                    }
+                                                },
+                                                availableUpdate = availableUpdate,
+                                                showUpdateBanner = availableUpdate != null && !updateBannerDismissed,
+                                                onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                                onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                                                onScrollProgressChanged = { scrollDimFraction.floatValue = it }
+                                            )
+                                        }
+                                    }
                                     AtmosDestination.FORECAST -> Column(modifier = Modifier.fillMaxSize()) {
                                         SecondarySkyBackRow(
                                             label = "Voltar ao Tempo",
@@ -480,17 +574,22 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                 activeAlertCount = activeAlertCount,
                                 palette = palette,
                                 onSelectCity = { loc ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.selectLocation(loc)
                                     currentTab = AtmosDestination.TODAY
                                 },
                                 onOpenAlerts = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     currentTab = if (currentTab == AtmosDestination.ALERTS) {
                                         AtmosDestination.TODAY
                                     } else {
                                         AtmosDestination.ALERTS
                                     }
                                 },
-                                onOpenCities = { currentTab = AtmosDestination.CITIES },
+                                onOpenCities = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentTab = AtmosDestination.CITIES
+                                },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }
@@ -498,6 +597,85 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                 }
             }
         }
+    }
+    }
+}
+
+@Composable
+private fun SwipeCityPreviewPage(
+    summary: com.example.domain.model.CitySummary,
+    tempUnit: com.example.domain.model.TemperatureUnit
+) {
+    val softShadow = remember {
+        Shadow(
+            color = Color(0x38001430),
+            offset = Offset(0f, 2f),
+            blurRadius = 10f
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 56.dp, start = 24.dp, end = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (summary.location.isFromGps) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NearMe,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(11.dp)
+                )
+                Text(
+                    text = "MINHA LOCALIZAÇÃO",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.9.sp,
+                        shadow = softShadow
+                    ),
+                    color = Color.White.copy(alpha = 0.90f)
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+        Text(
+            text = summary.location.name,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontWeight = FontWeight.Normal,
+                shadow = softShadow
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = summary.temperatureC?.let {
+                com.example.domain.model.HumanSummaryGenerator.formatTemperature(it, tempUnit)
+            } ?: "--",
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = 92.sp,
+                lineHeight = 90.sp,
+                fontWeight = FontWeight.Thin,
+                fontFeatureSettings = "tnum",
+                shadow = softShadow
+            ),
+            color = Color.White
+        )
+        Text(
+            text = summary.weatherCode?.let {
+                WeatherCodeMapper.toLabel(it, summary.isDay)
+            } ?: "Carregando…",
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Medium,
+                fontSize = 19.sp,
+                shadow = softShadow
+            ),
+            color = Color.White.copy(alpha = 0.94f)
+        )
     }
 }
 

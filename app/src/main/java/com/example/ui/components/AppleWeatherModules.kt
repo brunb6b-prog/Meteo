@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,6 +74,7 @@ fun AppleWeatherCard(
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
         label = "awCardScale"
     )
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -106,14 +109,25 @@ fun AppleWeatherCard(
                         interactionSource = interactionSource,
                         indication = androidx.compose.material3.ripple(
                             color = Color.White.copy(alpha = 0.14f)
-                        ),
-                        onClick = onClick
-                    )
+                        )
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    }
                 } else m
             }
-            .padding(contentPadding),
-        content = content
-    )
+    ) {
+        WeatherGlassRimOverlay(
+            seed = shape.hashCode(),
+            modifier = Modifier
+                .matchParentSize()
+                .align(Alignment.TopCenter)
+        )
+        Box(
+            modifier = Modifier.padding(contentPadding),
+            content = content
+        )
+    }
 }
 
 @Composable

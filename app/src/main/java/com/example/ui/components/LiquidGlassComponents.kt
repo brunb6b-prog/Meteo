@@ -31,10 +31,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,8 +67,12 @@ fun LiquidGlassCard(
         label = "modulePressScale"
     )
 
-    val bgColor = remember(palette, emphasis) {
-        palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis).coerceIn(0.18f, 0.55f))
+    val haptic = LocalHapticFeedback.current
+    val bgTop = remember(palette, emphasis) {
+        palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis * 1.14f).coerceIn(0.20f, 0.65f))
+    }
+    val bgBottom = remember(palette, emphasis) {
+        palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis).coerceIn(0.18f, 0.58f))
     }
 
     val baseModifier = modifier
@@ -75,22 +83,46 @@ fun LiquidGlassCard(
             }
         }
         .clip(shape)
-        .background(bgColor)
-        .border(width = 0.5.dp, color = palette.glassEdgeTop, shape = shape)
+        .background(
+            Brush.verticalGradient(colors = listOf(bgTop, bgBottom))
+        )
+        .border(
+            width = 0.7.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.34f),
+                    Color.White.copy(alpha = 0.12f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            ),
+            shape = shape
+        )
         .let { m ->
             if (onClick != null) {
                 m.clickable(
                     interactionSource = interactionSource,
                     indication = androidx.compose.material3.ripple(
                         color = Color.White.copy(alpha = 0.16f)
-                    ),
-                    onClick = onClick
-                )
+                    )
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             } else m
         }
-        .padding(contentPadding)
 
-    Box(modifier = baseModifier, content = content)
+    Box(modifier = baseModifier) {
+        WeatherGlassRimOverlay(
+            seed = (emphasis * 100).toInt() + 13,
+            modifier = Modifier
+                .matchParentSize()
+                .align(Alignment.TopCenter)
+        )
+        Box(
+            modifier = Modifier.padding(contentPadding),
+            content = content
+        )
+    }
 }
 
 @Composable

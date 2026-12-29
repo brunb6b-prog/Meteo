@@ -85,7 +85,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -925,6 +927,7 @@ private fun AppleHourlyModule(
     windUnit: WindUnit = WindUnit.KMH,
     reducedMotion: Boolean
 ) {
+    val haptic = LocalHapticFeedback.current
     var selectedHourIndex by remember(snapshot.location.id) { mutableStateOf<Int?>(null) }
     val selectedPoint = selectedHourIndex?.let { hourly.getOrNull(it) }
     val displayedSummary = remember(selectedPoint, summary, tempUnit, windUnit) {
@@ -1005,6 +1008,7 @@ private fun AppleHourlyModule(
                                 } else m
                             }
                             .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedHourIndex = if (selectedHourIndex == index || isNow) null else index
                             }
                             .padding(vertical = 6.dp)
