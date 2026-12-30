@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.core.security.WeatherSecurityValidator
 import com.squareup.moshi.Moshi
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
@@ -89,7 +90,24 @@ object NetworkModule {
             .readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
-            .followRedirects(true)
+            .followRedirects(false)
+            .addInterceptor { chain ->
+                var request = chain.request()
+                var response = chain.proceed(request)
+                var hops = 0
+                while (response.isRedirect && hops < 3) {
+                    val location = response.header("Location") ?: break
+                    val resolved = request.url.resolve(location)?.toString() ?: break
+                    if (WeatherSecurityValidator.validateExternalHttpsUrl(resolved, radarOnly = true) == null) {
+                        break
+                    }
+                    response.close()
+                    request = request.newBuilder().url(resolved).build()
+                    response = chain.proceed(request)
+                    hops++
+                }
+                response
+            }
             .build()
     }
 }

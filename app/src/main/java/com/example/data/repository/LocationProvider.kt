@@ -306,7 +306,10 @@ class LocationProvider(private val context: Context) {
             val request = Request.Builder().url(url).get().build()
             geoHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                val body = response.body?.string() ?: return@use null
+                val bodyObj = response.body ?: return@use null
+                if (bodyObj.contentLength() > 64 * 1024L) return@use null
+                val body = bodyObj.string()
+                if (body.length > 64 * 1024) return@use null
                 val json = JSONObject(body)
                 val locality = WeatherSecurityValidator.sanitizeFeedText(json.optString("locality"), 60)
                 val city = WeatherSecurityValidator.sanitizeFeedText(json.optString("city"), 60)

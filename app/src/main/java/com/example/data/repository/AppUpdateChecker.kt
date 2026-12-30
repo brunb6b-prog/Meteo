@@ -122,6 +122,7 @@ class AppUpdateChecker(
             if (raw.isNullOrBlank()) return "Melhorias gerais de desempenho e estabilidade."
             val cleaned = raw
                 .replace(Regex("<[^>]*>"), " ")
+                .replace(Regex("[\\p{Cntrl}&&[^\\n]]"), "")
                 .replace(Regex("^#+\\s*", RegexOption.MULTILINE), "")
                 .replace("**", "")
                 .replace("`", "")

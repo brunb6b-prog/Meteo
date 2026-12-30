@@ -64,9 +64,12 @@ class RadarTileRepository(
                     ?: "https://tilecache.rainviewer.com"
 
                 val timeFormat = SimpleDateFormat("HH:mm", Locale.forLanguageTag("pt-BR"))
+                val safePathRegex = Regex("^/[a-zA-Z0-9/_-]+$")
                 val pastFrames = resp.radar?.past.orEmpty().mapNotNull { dto ->
                     val t = dto.time ?: return@mapNotNull null
-                    val p = dto.path?.trim()?.takeIf { it.startsWith("/") } ?: return@mapNotNull null
+                    val p = dto.path?.trim()
+                        ?.takeIf { it.length <= 120 && safePathRegex.matches(it) && !it.contains("..") }
+                        ?: return@mapNotNull null
                     RadarFrame(
                         epochSeconds = t,
                         path = p,
@@ -77,7 +80,9 @@ class RadarTileRepository(
 
                 val forecastFrames = resp.radar?.nowcast.orEmpty().mapNotNull { dto ->
                     val t = dto.time ?: return@mapNotNull null
-                    val p = dto.path?.trim()?.takeIf { it.startsWith("/") } ?: return@mapNotNull null
+                    val p = dto.path?.trim()
+                        ?.takeIf { it.length <= 120 && safePathRegex.matches(it) && !it.contains("..") }
+                        ?: return@mapNotNull null
                     RadarFrame(
                         epochSeconds = t,
                         path = p,
@@ -113,7 +118,9 @@ class RadarTileRepository(
                 .build()
             tileClient.newCall(req).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                val bytes = response.body?.bytes() ?: return@use null
+                val body = response.body ?: return@use null
+                if (body.contentLength() > 512 * 1024L) return@use null
+                val bytes = body.bytes()
                 if (bytes.isEmpty() || bytes.size > 512 * 1024) return@use null
                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@use null
                 bitmapCache.put(url, bmp)
