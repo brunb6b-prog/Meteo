@@ -546,7 +546,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                                         context = context,
                                                                         snapshot = snap,
                                                                         tempUnit = preferences.temperatureUnit,
-                                                                        palette = pagePalette
+                                                                        palette = pagePalette,
+                                                                        windUnit = preferences.windUnit
                                                                     )
                                                                     if (!ok) {
                                                                         viewModel.showStatusMessage("Não foi possível compartilhar agora.")
@@ -594,7 +595,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                             context = context,
                                                             snapshot = snap,
                                                             tempUnit = preferences.temperatureUnit,
-                                                            palette = palette
+                                                            palette = palette,
+                                                            windUnit = preferences.windUnit
                                                         )
                                                         if (!ok) {
                                                             viewModel.showStatusMessage("Não foi possível compartilhar agora.")
@@ -623,7 +625,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                             ForecastScreen(
                                                 uiState = forecastState,
                                                 preferences = preferences,
-                                                palette = palette
+                                                palette = palette,
+                                                onOpenRadar = { showRadar = true }
                                             )
                                         }
                                     }

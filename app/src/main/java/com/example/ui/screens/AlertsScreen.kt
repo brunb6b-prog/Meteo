@@ -125,8 +125,49 @@ fun AlertsScreen(
             text = locationTitle,
             style = MaterialTheme.typography.bodyLarge,
             color = palette.textSecondary,
-            modifier = Modifier.padding(bottom = 12.dp)
+            modifier = Modifier.padding(bottom = 10.dp)
         )
+
+        val officialCount = officialState.alerts.size
+        val preventiveCount = preventiveAlerts.size
+        val satelliteCount = naturalEvents.size
+        val hasAny = officialCount + preventiveCount + satelliteCount > 0
+        val summaryText = if (!hasAny) {
+            "Tudo calmo · nenhum alerta ativo agora"
+        } else {
+            buildList {
+                if (officialCount > 0) add(if (officialCount == 1) "1 oficial" else "$officialCount oficiais")
+                if (preventiveCount > 0) add(if (preventiveCount == 1) "1 preventivo" else "$preventiveCount preventivos")
+                if (satelliteCount > 0) add(if (satelliteCount == 1) "1 evento próximo" else "$satelliteCount eventos próximos")
+            }.joinToString(" · ")
+        }
+        val summaryColor = when {
+            officialCount > 0 -> AtmosAlertCoral
+            preventiveCount > 0 || satelliteCount > 0 -> AtmosAlertAmber
+            else -> AtmosSafeMint
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .padding(bottom = 12.dp)
+                .clip(CircleShape)
+                .background(summaryColor.copy(alpha = 0.16f))
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .testTag("alerts_summary_pill")
+        ) {
+            Icon(
+                imageVector = if (hasAny) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = summaryColor,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textPrimary
+            )
+        }
 
         LazyColumn(
             contentPadding = PaddingValues(bottom = 116.dp),
@@ -479,6 +520,7 @@ fun AlertsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -491,7 +533,36 @@ fun AlertsScreen(
                             Text(
                                 text = "Receba alertas gratuitos da Defesa Civil enviando o seu CEP por SMS para ${BrazilSolidarityChannels.DEFESA_CIVIL_SMS_CODE}.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textPrimary
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_SENDTO,
+                                            Uri.parse("smsto:${BrazilSolidarityChannels.DEFESA_CIVIL_SMS_CODE}")
+                                        ).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("defesa_civil_sms_button")
+                        ) {
+                            Text(
+                                text = "Enviar SMS para ${BrazilSolidarityChannels.DEFESA_CIVIL_SMS_CODE}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.accent
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
 

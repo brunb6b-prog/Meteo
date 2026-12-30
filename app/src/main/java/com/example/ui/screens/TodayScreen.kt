@@ -711,6 +711,7 @@ private fun SkyTopActions(
     ambientAudioEnabled: Boolean = false,
     onToggleAmbientAudio: (() -> Unit)? = null
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -720,7 +721,10 @@ private fun SkyTopActions(
     ) {
         if (canShare && onToggleAmbientAudio != null) {
             IconButton(
-                onClick = onToggleAmbientAudio,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleAmbientAudio()
+                },
                 modifier = Modifier.testTag("toggle_ambient_audio_button")
             ) {
                 Icon(
@@ -734,7 +738,10 @@ private fun SkyTopActions(
         }
         if (canShare) {
             IconButton(
-                onClick = onShareClick,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onShareClick()
+                },
                 modifier = Modifier.testTag("share_weather_button")
             ) {
                 Icon(
@@ -746,7 +753,10 @@ private fun SkyTopActions(
             }
         }
         IconButton(
-            onClick = onRefreshClick,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onRefreshClick()
+            },
             enabled = !isRefreshing,
             modifier = Modifier.testTag("refresh_weather_button")
         ) {
@@ -767,7 +777,10 @@ private fun SkyTopActions(
         }
         Box(contentAlignment = Alignment.Center) {
             IconButton(
-                onClick = onSettingsClick,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSettingsClick()
+                },
                 modifier = Modifier.testTag("open_settings_button")
             ) {
                 Icon(

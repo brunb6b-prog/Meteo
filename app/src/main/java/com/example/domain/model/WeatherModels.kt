@@ -250,7 +250,9 @@ data class CitySummary(
     val weatherCode: Int? = null,
     val isDay: Boolean = true,
     val rainProbabilityNext6h: Int? = null,
-    val isPrimary: Boolean = false
+    val isPrimary: Boolean = false,
+    val tempMinC: Double? = null,
+    val tempMaxC: Double? = null
 )
 
 sealed class ForecastUiState {

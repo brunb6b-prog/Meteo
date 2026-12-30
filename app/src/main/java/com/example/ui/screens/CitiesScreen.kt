@@ -56,7 +56,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -97,6 +99,7 @@ fun CitiesScreen(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
     val backdropBrush = remember {
         Brush.verticalGradient(
             listOf(
@@ -292,8 +295,14 @@ fun CitiesScreen(
                         isSelected = summary.location.id == activeLocationId,
                         canDelete = savedCities.size > 1,
                         tempUnit = tempUnit,
-                        onSelect = { onSelectLocation(summary.location) },
-                        onDelete = { onRemoveLocation(summary.location.id) }
+                        onSelect = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectLocation(summary.location)
+                        },
+                        onDelete = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onRemoveLocation(summary.location.id)
+                        }
                     )
                 }
 
@@ -755,8 +764,23 @@ private fun LivingSkyCityCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (summary.tempMaxC != null && summary.tempMinC != null) {
+                        Text(
+                            text = "↑${HumanSummaryGenerator.formatTemperature(summary.tempMaxC, tempUnit)} ↓${HumanSummaryGenerator.formatTemperature(summary.tempMinC, tempUnit)}",
+                            style = TextStyle(
+                                fontFamily = InterFont,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum",
+                                color = Color.White.copy(alpha = 0.88f),
+                                shadow = textShadow
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                     if (summary.weatherCode != null) {
                         WeatherGlyph(
                             weatherCode = summary.weatherCode,

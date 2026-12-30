@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +50,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +61,7 @@ import com.example.data.repository.RadarTileRepository
 import com.example.data.repository.RadarTimeline
 import com.example.ui.components.RainRadarMapCanvas
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun RadarScreen(
@@ -71,8 +77,10 @@ fun RadarScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var zoom by remember { mutableIntStateOf(6) }
-    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    val haptics = LocalHapticFeedback.current
+    var zoomFloat by remember(latitude, longitude) { mutableFloatStateOf(6f) }
+    val zoom = zoomFloat.roundToInt().coerceIn(4, 9)
+    var panOffset by remember(latitude, longitude) { mutableStateOf(Offset.Zero) }
     var isPlaying by remember { mutableStateOf(true) }
     var frameIndex by remember(timeline) {
         mutableIntStateOf(timeline?.nowIndex ?: 0)
@@ -81,6 +89,7 @@ fun RadarScreen(
     val frames = timeline?.frames.orEmpty()
     val safeIndex = if (frames.isEmpty()) 0 else frameIndex.coerceIn(0, frames.lastIndex)
     val activeFrame = frames.getOrNull(safeIndex)
+    val nowIndex = timeline?.nowIndex ?: 0
 
     LaunchedEffect(isPlaying, frames.size) {
         if (!isPlaying || frames.size <= 1) return@LaunchedEffect
@@ -95,7 +104,7 @@ fun RadarScreen(
             .fillMaxSize()
             .background(Color(0xFF0A1320))
     ) {
-        // Interactive full-screen radar map canvas
+        // Interactive full-screen radar map canvas with smooth pan + pinch-to-zoom
         RainRadarMapCanvas(
             latitude = latitude,
             longitude = longitude,
@@ -106,12 +115,14 @@ fun RadarScreen(
             panOffsetPx = panOffset,
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(zoom) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
+                .pointerInput(latitude, longitude) {
+                    detectTransformGestures { _, pan, gestureZoom, _ ->
+                        val nextZoom = (zoomFloat * gestureZoom).coerceIn(4f, 9f)
+                        zoomFloat = nextZoom
+                        val maxPan = 900f + (nextZoom - 4f) * 140f
                         panOffset = Offset(
-                            x = (panOffset.x + dragAmount.x).coerceIn(-900f, 900f),
-                            y = (panOffset.y + dragAmount.y).coerceIn(-900f, 900f)
+                            x = (panOffset.x + pan.x).coerceIn(-maxPan, maxPan),
+                            y = (panOffset.y + pan.y).coerceIn(-maxPan, maxPan)
                         )
                     }
                 }
@@ -130,8 +141,8 @@ fun RadarScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xCC091628))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                    .background(Color(0xD2091628))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
                     .padding(end = 14.dp)
             ) {
                 IconButton(
@@ -151,19 +162,22 @@ fun RadarScreen(
                         color = Color.White
                     )
                     Text(
-                        text = cityName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.72f)
+                        text = "$cityName · Zoom ${zoom}x",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = Color.White.copy(alpha = 0.74f)
                     )
                 }
             }
 
             IconButton(
-                onClick = onRefreshRadar,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRefreshRadar()
+                },
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0xCC091628))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                    .background(Color(0xD2091628))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                     .testTag("radar_refresh_button")
             ) {
                 if (isLoading) {
@@ -190,14 +204,20 @@ fun RadarScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             RadarFloatControlButton(
-                onClick = { if (zoom < 9) zoom++ },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    zoomFloat = (zoom + 1).coerceAtMost(9).toFloat()
+                },
                 description = "Aproximar mapa",
                 testTag = "radar_zoom_in"
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
             }
             RadarFloatControlButton(
-                onClick = { if (zoom > 4) zoom-- },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    zoomFloat = (zoom - 1).coerceAtLeast(4).toFloat()
+                },
                 description = "Afastar mapa",
                 testTag = "radar_zoom_out"
             ) {
@@ -205,8 +225,9 @@ fun RadarScreen(
             }
             RadarFloatControlButton(
                 onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     panOffset = Offset.Zero
-                    zoom = 6
+                    zoomFloat = 6f
                 },
                 description = "Centralizar na cidade",
                 testTag = "radar_recenter"
@@ -222,9 +243,9 @@ fun RadarScreen(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 14.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xD6081426))
-                .border(0.7.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xDC081426))
+                .border(0.7.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(22.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(
@@ -233,7 +254,10 @@ fun RadarScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 IconButton(
-                    onClick = { isPlaying = !isPlaying },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        isPlaying = !isPlaying
+                    },
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f))
@@ -256,7 +280,7 @@ fun RadarScreen(
                             text = when {
                                 activeFrame == null -> if (isLoading) "Carregando radar…" else "Radar indisponível agora"
                                 activeFrame.isForecast -> "Previsão · ${activeFrame.timeLabel}"
-                                safeIndex == timeline?.nowIndex -> "Agora · ${activeFrame.timeLabel}"
+                                safeIndex == nowIndex -> "Agora · ${activeFrame.timeLabel}"
                                 else -> "Passado · ${activeFrame.timeLabel}"
                             },
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -265,12 +289,51 @@ fun RadarScreen(
                             ),
                             color = Color.White
                         )
-                        if (frames.isNotEmpty()) {
-                            Text(
-                                text = "${safeIndex + 1}/${frames.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.62f)
-                            )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AnimatedVisibility(visible = frames.isNotEmpty() && safeIndex != nowIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            isPlaying = false
+                                            frameIndex = nowIndex.coerceIn(0, frames.lastIndex)
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 10.dp)
+                                        .testTag("radar_jump_now_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 26.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0x387DD3FF))
+                                            .border(0.6.dp, Color(0x887DD3FF), CircleShape)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Agora",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.sp
+                                            ),
+                                            color = Color(0xFFB5E8FF)
+                                        )
+                                    }
+                                }
+                            }
+                            if (frames.isNotEmpty()) {
+                                Text(
+                                    text = "${safeIndex + 1}/${frames.size}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = Color.White.copy(alpha = 0.62f)
+                                )
+                            }
                         }
                     }
 
@@ -303,9 +366,9 @@ fun RadarScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Fraca",
+                    text = "Leve",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White.copy(alpha = 0.68f)
+                    color = Color.White.copy(alpha = 0.72f)
                 )
                 Box(
                     modifier = Modifier
@@ -327,7 +390,7 @@ fun RadarScreen(
                 Text(
                     text = "Intensa",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White.copy(alpha = 0.68f)
+                    color = Color.White.copy(alpha = 0.72f)
                 )
             }
         }
@@ -346,8 +409,8 @@ private fun RadarFloatControlButton(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(Color(0xCC091628))
-            .border(0.6.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+            .background(Color(0xD2091628))
+            .border(0.6.dp, Color.White.copy(alpha = 0.26f), CircleShape)
             .testTag(testTag)
     ) {
         Box(contentAlignment = Alignment.Center) {

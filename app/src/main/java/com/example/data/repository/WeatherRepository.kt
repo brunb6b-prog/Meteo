@@ -77,16 +77,27 @@ class WeatherRepository(
         locations.map { entity ->
             val key = WeatherSecurityValidator.locationKey(entity.latitude, entity.longitude)
             val cached = snapMap[key]
+            val range = cached?.payloadJson?.let(::extractTodayMinMax)
             CitySummary(
                 location = entity.toDomain(),
                 temperatureC = cached?.currentTempC,
                 weatherCode = cached?.weatherCode,
                 isDay = cached?.isDay ?: true,
                 rainProbabilityNext6h = cached?.rainProbNext6h,
-                isPrimary = entity.isPrimary
+                isPrimary = entity.isPrimary,
+                tempMinC = range?.first,
+                tempMaxC = range?.second
             )
         }
     }
+
+    private fun extractTodayMinMax(payloadJson: String): Pair<Double, Double>? = runCatching {
+        val daily = org.json.JSONObject(payloadJson).optJSONArray("daily") ?: return@runCatching null
+        val today = daily.optJSONObject(0) ?: return@runCatching null
+        val min = today.optDouble("tempMinC", Double.NaN)
+        val max = today.optDouble("tempMaxC", Double.NaN)
+        if (min.isNaN() || max.isNaN()) null else (min to max)
+    }.getOrNull()
 
     val cachedSnapshotsByLocationId: Flow<Map<String, WeatherSnapshot>> = combine(
         dao.observeSavedLocations(),

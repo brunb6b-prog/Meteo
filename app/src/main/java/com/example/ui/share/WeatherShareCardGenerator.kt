@@ -17,6 +17,8 @@ import com.example.domain.model.HumanSummaryGenerator
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.WeatherCodeMapper
 import com.example.domain.model.WeatherSnapshot
+import com.example.domain.model.WindUnit
+import com.example.notifications.WeatherBadgeRenderer
 import com.example.ui.components.AtmosphericPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,10 +27,12 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /**
- * Generates a high-resolution vertical weather card PNG using the active atmospheric
- * palette and launches the native Android Share Sheet via FileProvider (zero storage permissions).
+ * Generates an editorial, story-ready vertical weather card PNG using the active
+ * atmospheric palette and user units, launching Android's native Share Sheet via FileProvider.
  */
 object WeatherShareCardGenerator {
 
@@ -36,10 +40,11 @@ object WeatherShareCardGenerator {
         context: Context,
         snapshot: WeatherSnapshot,
         tempUnit: TemperatureUnit,
-        palette: AtmosphericPalette
+        palette: AtmosphericPalette,
+        windUnit: WindUnit = WindUnit.KMH
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val bitmap = renderCardBitmap(snapshot, tempUnit, palette)
+            val bitmap = renderCardBitmap(snapshot, tempUnit, windUnit, palette)
             val shareDir = File(context.cacheDir, "shared").apply { mkdirs() }
             val imageFile = File(shareDir, "atmos_clima.png")
             try {
@@ -77,10 +82,11 @@ object WeatherShareCardGenerator {
     private fun renderCardBitmap(
         snapshot: WeatherSnapshot,
         tempUnit: TemperatureUnit,
+        windUnit: WindUnit,
         palette: AtmosphericPalette
     ): Bitmap {
         val width = 1080
-        val height = 1350
+        val height = 1440
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -104,34 +110,55 @@ object WeatherShareCardGenerator {
         // Luminous horizon radial glow
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
-                width * 0.5f, height * 0.34f, width * 0.62f,
-                intArrayOf(Color.argb(95, Color.red(glowColor), Color.green(glowColor), Color.blue(glowColor)), Color.TRANSPARENT),
+                width * 0.5f, height * 0.30f, width * 0.66f,
+                intArrayOf(
+                    Color.argb(105, Color.red(glowColor), Color.green(glowColor), Color.blue(glowColor)),
+                    Color.TRANSPARENT
+                ),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
 
+        // Subtle starry sky dust at night for extra atmospheric depth
+        if (!snapshot.current.isDay) {
+            val starPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val rng = Random(snapshot.location.name.hashCode())
+            repeat(48) {
+                val sx = rng.nextFloat() * width
+                val sy = rng.nextFloat() * height * 0.55f
+                val r = 1.2f + rng.nextFloat() * 2.4f
+                starPaint.color = Color.argb(45 + rng.nextInt(115), 255, 255, 255)
+                canvas.drawCircle(sx, sy, r, starPaint)
+            }
+        }
+
         // Soft inner editorial frame
         val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
-            color = Color.argb(36, 255, 255, 255)
+            color = Color.argb(44, 255, 255, 255)
         }
-        canvas.drawRoundRect(RectF(64f, 64f, width - 64f, height - 64f), 64f, 64f, framePaint)
+        canvas.drawRoundRect(RectF(56f, 56f, width - 56f, height - 56f), 68f, 68f, framePaint)
 
-        // Top date label
-        val dateLabel = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR"))
-            .format(Date(snapshot.fetchedAtEpochMs))
+        // Top date + city real local time
+        val cityTz = HumanSummaryGenerator.resolveTimeZone(snapshot.location.timezone)
+        val dateFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).apply {
+            if (cityTz != null) timeZone = cityTz
+        }
+        val dateLabel = dateFormat.format(Date(snapshot.fetchedAtEpochMs))
             .replaceFirstChar { it.uppercaseChar() }
+        val localTime = HumanSummaryGenerator.formatLocalTimeForZone(snapshot.location.timezone)
+        val headerMeta = if (localTime != null) "$dateLabel  ·  $localTime" else dateLabel
 
         val mutedText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(185, 232, 240, 250)
-            textSize = 34f
+            color = Color.argb(195, 235, 243, 255)
+            textSize = 31f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText(dateLabel, width / 2f, 190f, mutedText)
+        canvas.drawText(headerMeta, width / 2f, 160f, mutedText)
 
         // Location name
         val cityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -140,36 +167,46 @@ object WeatherShareCardGenerator {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(snapshot.location.name.take(26), width / 2f, 290f, cityPaint)
+        canvas.drawText(snapshot.location.name.take(26), width / 2f, 258f, cityPaint)
 
         if (snapshot.location.region.isNotBlank()) {
             val regionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(165, 224, 234, 246)
-                textSize = 32f
+                color = Color.argb(175, 224, 234, 246)
+                textSize = 31f
                 textAlign = Paint.Align.CENTER
             }
-            canvas.drawText(snapshot.location.region, width / 2f, 346f, regionPaint)
+            canvas.drawText(snapshot.location.region, width / 2f, 308f, regionPaint)
         }
 
-        // Condition pill
-        val condition = WeatherCodeMapper.toLabel(snapshot.current.weatherCode, snapshot.current.isDay)
-        val condPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            textSize = 42f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        canvas.drawText(condition, width / 2f, 470f, condPaint)
+        // Hero weather badge icon
+        val heroIcon = WeatherBadgeRenderer.render(
+            weatherCode = snapshot.current.weatherCode,
+            isDay = snapshot.current.isDay,
+            sizePx = 152,
+            withBackdrop = false
+        )
+        canvas.drawBitmap(heroIcon, (width - heroIcon.width) / 2f, 344f, null)
+        heroIcon.recycle()
 
         // Giant hero temperature
         val tempText = HumanSummaryGenerator.formatTemperature(snapshot.current.temperatureC, tempUnit)
         val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 270f
+            textSize = 256f
             textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
         }
-        canvas.drawText(tempText, width / 2f, 735f, heroPaint)
+        canvas.drawText(tempText, width / 2f, 700f, heroPaint)
+
+        // Condition label
+        val condition = WeatherCodeMapper.toLabel(snapshot.current.weatherCode, snapshot.current.isDay)
+        val condPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            textSize = 44f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(condition, width / 2f, 772f, condPaint)
 
         // Feels like + min/max
         val today = snapshot.daily.firstOrNull()
@@ -177,55 +214,115 @@ object WeatherShareCardGenerator {
         val max = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMaxC, tempUnit) } ?: "--"
         val min = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMinC, tempUnit) } ?: "--"
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(215, 238, 244, 252)
-            textSize = 36f
+            color = Color.argb(225, 240, 246, 255)
+            textSize = 33f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Sensação $feels  ·  Máx $max  ·  Mín $min", width / 2f, 825f, subPaint)
+        canvas.drawText("Sensação $feels  ·  Máx. $max  ·  Mín. $min", width / 2f, 832f, subPaint)
 
-        // Bottom frosted summary glass strip
-        val stripRect = RectF(108f, 920f, width - 108f, 1100f)
-        val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(40, 255, 255, 255)
+        // Primary 4-metric glass bar
+        val glassBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = Color.argb(46, 255, 255, 255)
         }
-        canvas.drawRoundRect(stripRect, 40f, 40f, stripPaint)
+        val stripRect = RectF(96f, 898f, width - 96f, 1054f)
+        val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(38, 255, 255, 255)
+        }
+        canvas.drawRoundRect(stripRect, 36f, 36f, stripPaint)
+        canvas.drawRoundRect(stripRect, 36f, 36f, glassBorderPaint)
 
         val rainChance = snapshot.hourly.take(6).maxOfOrNull { it.precipitationProbability } ?: 0
         val humidity = snapshot.current.humidityPercent
-        val wind = "${snapshot.current.windSpeedKmh.toInt()} km/h"
+        val wind = HumanSummaryGenerator.formatWind(snapshot.current.windSpeedKmh, windUnit)
+        val uv = "${snapshot.current.uvIndex.roundToInt()}"
 
         val metrics = listOf(
             "Chuva" to "$rainChance%",
             "Umidade" to "$humidity%",
-            "Vento" to wind
+            "Vento" to wind,
+            "UV" to uv
         )
-        val colWidth = stripRect.width() / 3f
+        val colWidth = stripRect.width() / metrics.size
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(170, 224, 234, 246)
-            textSize = 28f
+            color = Color.argb(180, 224, 234, 246)
+            textSize = 25f
             textAlign = Paint.Align.CENTER
         }
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 44f
+            textSize = 34f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         metrics.forEachIndexed { index, (label, value) ->
             val cx = stripRect.left + colWidth * (index + 0.5f)
-            canvas.drawText(label, cx, 990f, labelPaint)
-            canvas.drawText(value, cx, 1052f, valuePaint)
+            canvas.drawText(label, cx, 956f, labelPaint)
+            canvas.drawText(value, cx, 1012f, valuePaint)
         }
 
-        // Subtle footer wordmark
+        // Next 5 hours preview tray
+        val nextHours = snapshot.hourly.take(5)
+        if (nextHours.isNotEmpty()) {
+            val hourlyRect = RectF(96f, 1084f, width - 96f, 1268f)
+            canvas.drawRoundRect(hourlyRect, 36f, 36f, stripPaint)
+            canvas.drawRoundRect(hourlyRect, 36f, 36f, glassBorderPaint)
+
+            val slotW = hourlyRect.width() / nextHours.size
+            val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(195, 235, 243, 255)
+                textSize = 24f
+                textAlign = Paint.Align.CENTER
+            }
+            val slotTempPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 32f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            nextHours.forEachIndexed { idx, point ->
+                val cx = hourlyRect.left + slotW * (idx + 0.5f)
+                val hLabel = if (idx == 0) "Agora" else point.hourLabel
+                canvas.drawText(hLabel, cx, 1134f, hourPaint)
+
+                val slotIcon = WeatherBadgeRenderer.render(
+                    weatherCode = point.weatherCode,
+                    isDay = point.isDay,
+                    sizePx = 56,
+                    withBackdrop = false
+                )
+                canvas.drawBitmap(slotIcon, cx - slotIcon.width / 2f, 1152f, null)
+                slotIcon.recycle()
+
+                canvas.drawText(
+                    HumanSummaryGenerator.formatTemperature(point.temperatureC, tempUnit),
+                    cx,
+                    1242f,
+                    slotTempPaint
+                )
+            }
+        }
+
+        // Subtle footer wordmark + sunrise/sunset info
+        val sunFooter = today?.let { "Nascer ${it.sunriseLabel}   ·   Pôr do sol ${it.sunsetLabel}" }
+        if (!sunFooter.isNullOrBlank()) {
+            val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(175, 230, 239, 250)
+                textSize = 25f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(sunFooter, width / 2f, 1322f, sunPaint)
+        }
+
         val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(180, 255, 255, 255)
-            textSize = 36f
+            color = Color.argb(190, 255, 255, 255)
+            textSize = 32f
             textAlign = Paint.Align.CENTER
-            letterSpacing = 0.28f
+            letterSpacing = 0.30f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("ATMOS", width / 2f, 1215f, brandPaint)
+        canvas.drawText("ATMOS", width / 2f, 1372f, brandPaint)
 
         return bitmap
     }

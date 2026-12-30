@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -221,6 +222,27 @@ fun AboutScreen(
                         "A localização só é consultada quando você toca para atualizar sua posição, nunca em segundo plano.",
                         "Suas cidades salvas e preferências ficam guardadas no seu próprio aparelho.",
                         "As notificações só são enviadas se você ativar essa opção nos ajustes."
+                    )
+                )
+            }
+
+            item(key = "sources") {
+                ExpandableInfoCard(
+                    icon = Icons.Rounded.Public,
+                    title = "Fontes de dados",
+                    subtitle = "De onde vêm as previsões e alertas",
+                    isExpanded = expandedSection == "sources",
+                    palette = palette,
+                    reducedMotion = reducedMotion,
+                    testTag = "sources_card",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "sources") null else "sources"
+                    },
+                    body = listOf(
+                        "Previsão do tempo, chuva a cada 15 minutos, vento, UV e qualidade do ar vêm de bases meteorológicas abertas com modelos internacionais (ECMWF e GFS).",
+                        "O radar de chuva animado combina imagens de precipitação em tempo real (RainViewer) sobre mapas limpos (CARTO).",
+                        "Alertas oficiais e ocorrências naturais próximas consultam o INMET (Brasil), NWS (EUA) e NASA EONET.",
+                        "A busca de cidades usa Photon e diretórios públicos, enquanto fase da lua, contagens do sol, hora local e som ambiente são calculados direto no aparelho."
                     )
                 )
             }

@@ -69,9 +69,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -106,9 +108,11 @@ fun ForecastScreen(
     uiState: ForecastUiState,
     preferences: UserPreferences,
     palette: AtmosphericPalette,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenRadar: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var expandedIndex by remember { mutableIntStateOf(0) }
     var viewMode by remember { mutableStateOf(MultiDayViewMode.LINE) }
 
@@ -182,12 +186,69 @@ fun ForecastScreen(
                 }
             }
 
+            item(key = "best_window") {
+                val bestWindow = remember(snapshot.hourly, preferences.temperatureUnit) {
+                    computeBestOutdoorWindow(snapshot.hourly.take(18), preferences.temperatureUnit)
+                }
+                if (bestWindow != null) {
+                    LiquidGlassCard(
+                        palette = palette,
+                        reducedMotion = preferences.reducedMotion,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("best_outdoor_window_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(AtmosSafeMint.copy(alpha = 0.20f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WbSunny,
+                                    contentDescription = null,
+                                    tint = AtmosSafeMint,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Melhor hora para sair",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.textMuted
+                                )
+                                Text(
+                                    text = bestWindow.first,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = bestWindow.second,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "precip_trend") {
                 PrecipitationVolumeCard(
                     hourly = snapshot.hourly.take(24),
                     reducedMotion = preferences.reducedMotion,
                     palette = palette,
                     radarUrl = radarSafeUrl,
+                    onOpenLiveRadar = onOpenRadar,
                     onOpenExternalRadar = { safeUrl ->
                         runCatching {
                             context.startActivity(
@@ -228,7 +289,10 @@ fun ForecastScreen(
                     SegmentedModeToggle(
                         selectedMode = viewMode,
                         palette = palette,
-                        onSelectMode = { viewMode = it }
+                        onSelectMode = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewMode = it
+                        }
                     )
                 }
             }
@@ -616,6 +680,7 @@ private fun InteractiveTemperatureCurveCard(
 
             Spacer(modifier = Modifier.height(14.dp))
             val accent = palette.accent
+            val curveHaptics = LocalHapticFeedback.current
 
             Canvas(
                 modifier = Modifier
@@ -626,7 +691,10 @@ private fun InteractiveTemperatureCurveCard(
                             val idx = ((offset.x / size.width.coerceAtLeast(1)) * (hourly.size - 1))
                                 .roundToInt()
                                 .coerceIn(0, hourly.lastIndex)
-                            selectedIdx = idx
+                            if (idx != selectedIdx) {
+                                curveHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedIdx = idx
+                            }
                         }
                     }
                     .pointerInput(hourly) {
@@ -634,7 +702,10 @@ private fun InteractiveTemperatureCurveCard(
                             val idx = ((change.position.x / size.width.coerceAtLeast(1)) * (hourly.size - 1))
                                 .roundToInt()
                                 .coerceIn(0, hourly.lastIndex)
-                            selectedIdx = idx
+                            if (idx != selectedIdx) {
+                                curveHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedIdx = idx
+                            }
                         }
                     }
             ) {
@@ -718,6 +789,7 @@ private fun PrecipitationVolumeCard(
     reducedMotion: Boolean,
     palette: AtmosphericPalette,
     radarUrl: String?,
+    onOpenLiveRadar: (() -> Unit)? = null,
     onOpenExternalRadar: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -813,16 +885,10 @@ private fun PrecipitationVolumeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Toque em \"Radar externo\" para abrir o mapa de nuvens.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    modifier = Modifier.weight(1f)
-                )
-                if (radarUrl != null) {
+                if (onOpenLiveRadar != null) {
                     TextButton(
-                        onClick = { onOpenExternalRadar(radarUrl) },
-                        modifier = Modifier.testTag("open_external_radar_button")
+                        onClick = onOpenLiveRadar,
+                        modifier = Modifier.testTag("open_live_radar_from_forecast")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Radar,
@@ -832,9 +898,25 @@ private fun PrecipitationVolumeCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Radar externo",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "Radar ao vivo",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = palette.accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+                if (radarUrl != null) {
+                    TextButton(
+                        onClick = { onOpenExternalRadar(radarUrl) },
+                        modifier = Modifier.testTag("open_external_radar_button")
+                    ) {
+                        Text(
+                            text = "Mapa externo",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -842,7 +924,7 @@ private fun PrecipitationVolumeCard(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = null,
-                            tint = palette.accent,
+                            tint = palette.textSecondary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -850,6 +932,28 @@ private fun PrecipitationVolumeCard(
             }
         }
     }
+}
+
+private fun computeBestOutdoorWindow(
+    hourly: List<HourlyForecastPoint>,
+    tempUnit: TemperatureUnit
+): Pair<String, String>? {
+    if (hourly.size < 2) return null
+    val best = hourly.minByOrNull { p ->
+        val rainPenalty = p.precipitationProbability * 1.4 + p.precipitationMm * 30.0
+        val tempPenalty = kotlin.math.abs(p.temperatureC - 23.0) * 1.8
+        val windPenalty = (p.windSpeedKmh - 22.0).coerceAtLeast(0.0) * 1.2
+        val nightBonus = if (p.isDay) 0.0 else 4.0
+        rainPenalty + tempPenalty + windPenalty + nightBonus
+    } ?: return null
+    val tempLabel = HumanSummaryGenerator.formatTemperature(best.temperatureC, tempUnit)
+    val headline = "${best.hourLabel} · $tempLabel"
+    val detail = if (best.precipitationProbability < 20) {
+        "Menor chance de chuva (${best.precipitationProbability}%) e temperatura mais confortável."
+    } else {
+        "Janela mais favorável disponível (${best.precipitationProbability}% de chuva)."
+    }
+    return headline to detail
 }
 
 @Composable
