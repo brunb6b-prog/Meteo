@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MyLocation
@@ -46,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +104,17 @@ fun CitiesScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val trimmedQuery = searchState.query.trim()
+    val isSearchActive = trimmedQuery.length >= 2
+    val savedIds = remember(savedCities) { savedCities.map { it.location.id }.toSet() }
+
+    LaunchedEffect(isSearchActive, trimmedQuery, searchState.results.size, searchState.errorMessage) {
+        if (isSearchActive) {
+            listState.scrollToItem(0)
+        }
+    }
+
     val backdropBrush = remember {
         Brush.verticalGradient(
             listOf(
@@ -196,15 +211,60 @@ fun CitiesScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .imePadding(),
                 contentPadding = PaddingValues(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Live search results
-                if (searchState.query.trim().length >= 2) {
-                    if (searchState.errorMessage != null) {
+                if (isSearchActive) {
+                    item(key = "search_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "RESULTADOS",
+                                style = TextStyle(
+                                    fontFamily = InterFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.8.sp,
+                                    color = Color.White.copy(alpha = 0.58f)
+                                )
+                            )
+                            if (searchState.isSearching) {
+                                CircularProgressIndicator(
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    strokeWidth = 1.6.dp,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (searchState.isSearching && searchState.results.isEmpty()) {
+                        item(key = "search_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    text = "Buscando \"$trimmedQuery\"…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    } else if (searchState.errorMessage != null && searchState.results.isEmpty()) {
                         item(key = "search_msg") {
                             Box(
                                 modifier = Modifier
@@ -221,20 +281,23 @@ fun CitiesScreen(
                             }
                         }
                     }
+
                     itemsIndexed(
                         searchState.results,
                         key = { index, city -> "search_${city.id}_$index" }
                     ) { _, city ->
+                        val isSaved = city.id in savedIds
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(color = Color.White.copy(alpha = 0.2f))
                                 ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     focusManager.clearFocus()
                                     onSelectLocation(city)
                                 }
@@ -261,50 +324,53 @@ fun CitiesScreen(
                                         fontFamily = InterFont,
                                         fontWeight = FontWeight.Normal,
                                         fontSize = 13.sp,
-                                        color = Color.White.copy(alpha = 0.72f)
+                                        color = Color.White.copy(alpha = 0.74f)
                                     ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(modifier = Modifier.width(10.dp))
                             Box(
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.16f)),
+                                    .background(
+                                        if (isSaved) Color(0x337DD3FF)
+                                        else Color.White.copy(alpha = 0.16f)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Adicionar cidade",
-                                    tint = Color.White,
+                                    imageVector = if (isSaved) Icons.Rounded.Check else Icons.Rounded.Add,
+                                    contentDescription = if (isSaved) "Cidade já salva" else "Adicionar cidade",
+                                    tint = if (isSaved) Color(0xFF8FD4FF) else Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
-                }
-
-                // Stacked Apple Weather living-sky city cards
-                itemsIndexed(
-                    savedCities,
-                    key = { index, summary -> "saved_${summary.location.id}_$index" }
-                ) { _, summary ->
-                    LivingSkyCityCard(
-                        summary = summary,
-                        isSelected = summary.location.id == activeLocationId,
-                        canDelete = savedCities.size > 1,
-                        tempUnit = tempUnit,
-                        onSelect = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectLocation(summary.location)
-                        },
-                        onDelete = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onRemoveLocation(summary.location.id)
-                        }
-                    )
-                }
+                } else {
+                    // Stacked Apple Weather living-sky city cards
+                    itemsIndexed(
+                        savedCities,
+                        key = { index, summary -> "saved_${summary.location.id}_$index" }
+                    ) { _, summary ->
+                        LivingSkyCityCard(
+                            summary = summary,
+                            isSelected = summary.location.id == activeLocationId,
+                            canDelete = savedCities.size > 1,
+                            tempUnit = tempUnit,
+                            onSelect = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectLocation(summary.location)
+                            },
+                            onDelete = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onRemoveLocation(summary.location.id)
+                            }
+                        )
+                    }
 
                 // On-demand GPS refresh row (subtle rounded card at bottom of stack)
                 item(key = "gps_card") {
@@ -371,7 +437,6 @@ fun CitiesScreen(
                 }
 
                 // Quick suggestions
-                val savedIds = savedCities.map { it.location.id }.toSet()
                 val suggestions = DefaultLocations.SuggestedCities.filter { it.id !in savedIds }
                 if (suggestions.isNotEmpty()) {
                     item(key = "suggestions_header") {
@@ -422,6 +487,7 @@ fun CitiesScreen(
                             }
                         }
                     }
+                }
                 }
 
                 item(key = "nav_spacer") {

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -201,9 +202,9 @@ class AtmosViewModel(
 
         viewModelScope.launch {
             searchQueryFlow
-                .debounce(320L)
+                .debounce(240L)
                 .distinctUntilChanged()
-                .collect { query ->
+                .collectLatest { query ->
                     executeCitySearch(query)
                 }
         }
@@ -343,7 +344,12 @@ class AtmosViewModel(
 
     fun onSearchQueryChanged(rawQuery: String) {
         val sanitized = rawQuery.take(80)
-        _searchState.value = _searchState.value.copy(query = sanitized, errorMessage = null)
+        val hasMinChars = sanitized.trim().length >= 2
+        _searchState.value = _searchState.value.copy(
+            query = sanitized,
+            isSearching = hasMinChars,
+            errorMessage = null
+        )
         searchQueryFlow.value = sanitized
     }
 
