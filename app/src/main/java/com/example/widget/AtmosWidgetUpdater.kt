@@ -67,7 +67,7 @@ object AtmosWidgetUpdater {
             .putString(KEY_CITY, snapshot.location.name)
             .putString(KEY_TEMP, temp)
             .putString(KEY_CONDITION, condition)
-            .putString(KEY_RANGE, "$min ~ $max")
+            .putString(KEY_RANGE, "Mín. $min · Máx. $max")
             .putString(KEY_RAIN, "Chuva $rain%")
             .putString(KEY_UPDATED, "Atual. $updated")
             .putInt(KEY_WEATHER_CODE, snapshot.current.weatherCode)
@@ -125,12 +125,12 @@ object AtmosWidgetUpdater {
         val isDay = prefs.getBoolean(KEY_IS_DAY, true)
         val translucent = prefs.getBoolean(KEY_TRANSLUCENT, true)
 
-        val bgRes = if (translucent) R.drawable.bg_widget_atmos_translucent else R.drawable.bg_widget_atmos
+        val bgRes = resolveBackgroundRes(translucent = translucent, isDay = isDay)
         val meta = listOf(range, rain, updated).filter { it.isNotBlank() }.joinToString(" · ")
         val iconBitmap = WeatherBadgeRenderer.render(
             weatherCode = weatherCode,
             isDay = isDay,
-            sizePx = 128,
+            sizePx = 144,
             withBackdrop = false
         )
 
@@ -163,12 +163,12 @@ object AtmosWidgetUpdater {
         val translucent = prefs.getBoolean(KEY_TRANSLUCENT, true)
         val hourlyRaw = prefs.getString(KEY_HOURLY_JSON, "[]") ?: "[]"
 
-        val bgRes = if (translucent) R.drawable.bg_widget_atmos_translucent else R.drawable.bg_widget_atmos
+        val bgRes = resolveBackgroundRes(translucent = translucent, isDay = isDay)
         val meta = listOf(range, updated).filter { it.isNotBlank() }.joinToString(" · ")
         val heroIcon = WeatherBadgeRenderer.render(
             weatherCode = weatherCode,
             isDay = isDay,
-            sizePx = 120,
+            sizePx = 136,
             withBackdrop = false
         )
 
@@ -216,6 +216,15 @@ object AtmosWidgetUpdater {
         }
 
         runCatching { appWidgetManager.updateAppWidget(appWidgetId, views) }
+    }
+
+    private fun resolveBackgroundRes(translucent: Boolean, isDay: Boolean): Int {
+        return when {
+            translucent && isDay -> R.drawable.bg_widget_atmos_translucent
+            translucent && !isDay -> R.drawable.bg_widget_atmos_night_translucent
+            isDay -> R.drawable.bg_widget_atmos
+            else -> R.drawable.bg_widget_atmos_night
+        }
     }
 
     private data class SlotIds(

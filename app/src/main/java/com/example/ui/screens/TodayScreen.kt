@@ -475,6 +475,7 @@ fun TodayScreen(
                                     isDay = snapshot.current.isDay,
                                     sunrise = today?.sunriseLabel ?: "--:--",
                                     sunset = today?.sunsetLabel ?: "--:--",
+                                    timezone = snapshot.location.timezone,
                                     palette = palette,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -584,6 +585,14 @@ fun TodayScreen(
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = Color.White.copy(alpha = 0.72f)
                                         )
+                                        if (moon.nextMajorPhaseLabel.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = moon.nextMajorPhaseLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color(0xFF9ED8FF)
+                                            )
+                                        }
                                     }
                                     MoonPhaseGlyph(
                                         phaseFraction = moon.phaseFraction,
@@ -815,6 +824,13 @@ private fun AppleSkyHero(
             .padding(top = 2.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val remoteLocalTime = remember(snapshot.location.timezone, snapshot.location.isFromGps) {
+            if (!snapshot.location.isFromGps && HumanSummaryGenerator.isDifferentFromDeviceZone(snapshot.location.timezone)) {
+                HumanSummaryGenerator.formatLocalTimeForZone(snapshot.location.timezone)
+            } else {
+                null
+            }
+        }
         if (snapshot.location.isFromGps) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -884,7 +900,11 @@ private fun AppleSkyHero(
         Spacer(modifier = Modifier.height(3.dp))
 
         Text(
-            text = "Máx.: $high   Mín.: $low",
+            text = if (remoteLocalTime != null) {
+                "Máx.: $high   Mín.: $low   ·   $remoteLocalTime"
+            } else {
+                "Máx.: $high   Mín.: $low"
+            },
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Medium,
                 fontFeatureSettings = "tnum",
@@ -1391,10 +1411,14 @@ private fun AppleSunTile(
     isDay: Boolean,
     sunrise: String,
     sunset: String,
+    timezone: String,
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier
 ) {
-    val sunProgress = remember(sunrise, sunset) { computeSunProgress(sunrise, sunset) }
+    val sunProgress = remember(sunrise, sunset, timezone) { computeSunProgress(sunrise, sunset, timezone) }
+    val countdownLabel = remember(sunrise, sunset, timezone, isDay) {
+        computeSunCountdown(sunrise, sunset, timezone, isDay)
+    }
     AppleWeatherCard(palette = palette, modifier = modifier.height(166.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AppleSectionHeader(
@@ -1417,10 +1441,11 @@ private fun AppleSunTile(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (isDay) "Nascer: $sunrise" else "Pôr do sol: $sunset",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.74f),
-                maxLines = 1
+                text = countdownLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = Color.White.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1724,13 +1749,46 @@ private fun AppleTipCell(
     }
 }
 
-private fun computeSunProgress(sunrise: String, sunset: String): Float {
-    val cal = Calendar.getInstance()
+private fun computeSunProgress(sunrise: String, sunset: String, timezone: String): Float {
+    val tz = HumanSummaryGenerator.resolveTimeZone(timezone)
+    val cal = if (tz != null) Calendar.getInstance(tz) else Calendar.getInstance()
     val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
     val start = parseMinutes(sunrise) ?: 360
     val end = parseMinutes(sunset) ?: 1080
     if (end <= start) return 0.5f
     return ((now - start).toFloat() / (end - start).toFloat()).coerceIn(0.03f, 0.97f)
+}
+
+private fun computeSunCountdown(
+    sunrise: String,
+    sunset: String,
+    timezone: String,
+    isDay: Boolean
+): String {
+    val tz = HumanSummaryGenerator.resolveTimeZone(timezone)
+    val cal = if (tz != null) Calendar.getInstance(tz) else Calendar.getInstance()
+    val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    val target = if (isDay) parseMinutes(sunset) else parseMinutes(sunrise)
+    if (target == null) {
+        return if (isDay) "Nascer: $sunrise" else "Pôr do sol: $sunset"
+    }
+    var diff = target - now
+    if (isDay && diff < 0) {
+        return "Nascer: $sunrise"
+    }
+    if (!isDay && diff < 0) {
+        diff += 1440
+    }
+    val prefix = if (isDay) "Pôr em" else "Nascer em"
+    return when {
+        diff <= 1 -> if (isDay) "Pôr do sol agora" else "Nascer agora"
+        diff < 60 -> "$prefix ${diff}min"
+        else -> {
+            val h = diff / 60
+            val m = diff % 60
+            if (m == 0) "$prefix ${h}h" else "$prefix ${h}h ${m}min"
+        }
+    }
 }
 
 private fun formatShortPortugueseDay(idx: Int, rawLabel: String): String {

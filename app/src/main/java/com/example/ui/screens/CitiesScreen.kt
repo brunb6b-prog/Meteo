@@ -663,18 +663,23 @@ private fun LivingSkyCityCard(
                             )
                         }
                     }
-                    val subtitle = when {
+                    val baseSubtitle = when {
                         summary.location.isFromGps -> "Minha localização"
                         summary.location.region.isNotBlank() -> summary.location.region
                         else -> summary.location.country
                     }
+                    val localTime = remember(summary.location.timezone) {
+                        HumanSummaryGenerator.formatLocalTimeForZone(summary.location.timezone)
+                    }
+                    val subtitle = if (localTime != null) "$baseSubtitle · $localTime" else baseSubtitle
                     Text(
                         text = subtitle,
                         style = TextStyle(
                             fontFamily = InterFont,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.84f),
+                            fontFeatureSettings = "tnum",
+                            color = Color.White.copy(alpha = 0.86f),
                             shadow = textShadow
                         ),
                         maxLines = 1,

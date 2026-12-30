@@ -9,7 +9,8 @@ data class MoonPhaseInfo(
     val phaseFraction: Float, // 0 = new, 0.5 = full, 1 = new
     val illuminationPercent: Int,
     val phaseName: String,
-    val summary: String
+    val summary: String,
+    val nextMajorPhaseLabel: String = ""
 )
 
 enum class LifestyleIcon {
@@ -63,11 +64,25 @@ object AstronomicalAndLifestyle {
             else -> "Iluminação diminuindo gradualmente."
         }
 
+        val nextMajorPhaseLabel = when {
+            fraction < 0.03f || fraction >= 0.97f -> "Lua nova hoje"
+            fraction in 0.47f..0.53f -> "Lua cheia hoje"
+            fraction < 0.5f -> {
+                val days = ((0.5 - fraction) * SYNODIC_MONTH_DAYS).roundToInt().coerceAtLeast(1)
+                if (days == 1) "Lua cheia amanhã" else "Lua cheia em $days dias"
+            }
+            else -> {
+                val days = ((1.0 - fraction) * SYNODIC_MONTH_DAYS).roundToInt().coerceAtLeast(1)
+                if (days == 1) "Lua nova amanhã" else "Lua nova em $days dias"
+            }
+        }
+
         return MoonPhaseInfo(
             phaseFraction = fraction,
             illuminationPercent = illumination,
             phaseName = name,
-            summary = summary
+            summary = summary,
+            nextMajorPhaseLabel = nextMajorPhaseLabel
         )
     }
 

@@ -6,14 +6,14 @@
     android:background="@drawable/bg_widget_atmos_translucent"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp">
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="14dp">
 
     <ImageView
         android:id="@+id/widget_icon"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
-        android:layout_marginEnd="12dp"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_marginEnd="13dp"
         android:contentDescription="@string/cd_weather_icon"
         android:scaleType="fitCenter" />
 
@@ -28,10 +28,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:letterSpacing="-0.01"
             android:maxLines="1"
             android:text="ATMOS"
             android:textColor="#FFFFFFFF"
-            android:textSize="15sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
@@ -42,18 +43,18 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Toque para atualizar"
-            android:textColor="#E6FFFFFF"
+            android:textColor="#ECFFFFFF"
             android:textSize="12sp" />
 
         <TextView
             android:id="@+id/widget_meta"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text=""
-            android:textColor="#FF9ED8FF"
+            android:textColor="#FFB0E0FF"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -63,7 +64,9 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
         android:fontFamily="sans-serif-thin"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.02"
         android:text="--°"
         android:textColor="#FFFFFFFF"
-        android:textSize="36sp" />
+        android:textSize="40sp" />
 </LinearLayout>

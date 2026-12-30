@@ -13,7 +13,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingHorizontal="2dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -26,10 +27,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:letterSpacing="-0.01"
                 android:maxLines="1"
                 android:text="ATMOS"
                 android:textColor="#FFFFFFFF"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -40,25 +42,25 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Toque para atualizar"
-                android:textColor="#E6FFFFFF"
+                android:textColor="#ECFFFFFF"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_hourly_meta"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text=""
-                android:textColor="#FF8FD4FF"
+                android:textColor="#FFB0E0FF"
                 android:textSize="11sp" />
         </LinearLayout>
 
         <ImageView
             android:id="@+id/widget_hourly_icon"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_marginEnd="8dp"
             android:contentDescription="@string/cd_weather_icon"
             android:scaleType="fitCenter" />
@@ -68,23 +70,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-thin"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.02"
             android:text="--°"
             android:textColor="#FFFFFFFF"
-            android:textSize="38sp" />
+            android:textSize="42sp" />
     </LinearLayout>
 
-    <!-- Subtle divider -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginVertical="10dp"
-        android:background="#33FFFFFF" />
-
-    <!-- Next 4 hours strip -->
+    <!-- Frosted 4-hour forecast tray -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal">
+        android:layout_marginTop="11dp"
+        android:background="@drawable/bg_widget_hourly_strip"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="8dp">
 
         <!-- Slot 1 -->
         <LinearLayout
@@ -99,13 +100,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="--:--"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#D9FFFFFF"
                 android:textSize="11sp" />
 
             <ImageView
                 android:id="@+id/slot1_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_marginVertical="3dp"
                 android:contentDescription="@string/cd_weather_icon"
                 android:scaleType="fitCenter" />
@@ -124,8 +125,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#FF8FD4FF"
-                android:textSize="10sp" />
+                android:textColor="#FF9AD8FF"
+                android:textSize="10sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Slot 2 -->
@@ -141,13 +143,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="--:--"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#D9FFFFFF"
                 android:textSize="11sp" />
 
             <ImageView
                 android:id="@+id/slot2_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_marginVertical="3dp"
                 android:contentDescription="@string/cd_weather_icon"
                 android:scaleType="fitCenter" />
@@ -166,8 +168,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#FF8FD4FF"
-                android:textSize="10sp" />
+                android:textColor="#FF9AD8FF"
+                android:textSize="10sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Slot 3 -->
@@ -183,13 +186,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="--:--"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#D9FFFFFF"
                 android:textSize="11sp" />
 
             <ImageView
                 android:id="@+id/slot3_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_marginVertical="3dp"
                 android:contentDescription="@string/cd_weather_icon"
                 android:scaleType="fitCenter" />
@@ -208,8 +211,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#FF8FD4FF"
-                android:textSize="10sp" />
+                android:textColor="#FF9AD8FF"
+                android:textSize="10sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Slot 4 -->
@@ -225,13 +229,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="--:--"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#D9FFFFFF"
                 android:textSize="11sp" />
 
             <ImageView
                 android:id="@+id/slot4_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_marginVertical="3dp"
                 android:contentDescription="@string/cd_weather_icon"
                 android:scaleType="fitCenter" />
@@ -250,8 +254,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#FF8FD4FF"
-                android:textSize="10sp" />
+                android:textColor="#FF9AD8FF"
+                android:textSize="10sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

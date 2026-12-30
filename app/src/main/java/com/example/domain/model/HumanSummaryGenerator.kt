@@ -1,6 +1,9 @@
 package com.example.domain.model
 
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /**
@@ -232,5 +235,36 @@ object HumanSummaryGenerator {
             diffMinutes < 1440 -> "há ${diffMinutes / 60} h"
             else -> "há ${diffMinutes / 1440} d"
         }
+    }
+
+    fun resolveTimeZone(timezone: String): TimeZone? {
+        val clean = timezone.trim()
+        if (clean.isEmpty() || clean.equals("auto", ignoreCase = true)) return null
+        val tz = TimeZone.getTimeZone(clean)
+        val isExplicitGmt = clean.equals("GMT", ignoreCase = true) ||
+            clean.equals("UTC", ignoreCase = true) ||
+            clean.startsWith("Etc/GMT", ignoreCase = true) ||
+            clean.startsWith("GMT+", ignoreCase = true) ||
+            clean.startsWith("GMT-", ignoreCase = true)
+        if (tz.id == "GMT" && !isExplicitGmt) return null
+        return tz
+    }
+
+    fun formatLocalTimeForZone(
+        timezone: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): String? {
+        val tz = resolveTimeZone(timezone) ?: return null
+        val formatter = SimpleDateFormat("HH:mm", Locale.ROOT)
+        formatter.timeZone = tz
+        return formatter.format(Date(nowEpochMs))
+    }
+
+    fun isDifferentFromDeviceZone(
+        timezone: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val cityTz = resolveTimeZone(timezone) ?: return false
+        return cityTz.getOffset(nowEpochMs) != TimeZone.getDefault().getOffset(nowEpochMs)
     }
 }
