@@ -23,9 +23,15 @@ object BrazilSolidarityChannels {
         ),
         SolidarityChannel(
             id = "cruz_vermelha_br",
-            title = "Cruz Vermelha Brasileira",
-            subtitle = "Campanhas humanitárias oficiais para enchentes e emergências climáticas.",
-            url = "https://cruzvermelha.org.br/"
+            title = "Cruz Vermelha (ICRC)",
+            subtitle = "Portal oficial em português para apoiar ações humanitárias e emergências.",
+            url = "https://www.icrc.org/pt/como-voce-pode-nos-ajudar"
+        ),
+        SolidarityChannel(
+            id = "unicef_brasil",
+            title = "UNICEF Brasil",
+            subtitle = "Apoio oficial a crianças e famílias em situações de emergência no país.",
+            url = "https://www.unicef.org/brazil/"
         )
     )
 }
