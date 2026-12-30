@@ -358,9 +358,9 @@ fun ForecastConfidencePill(
     modifier: Modifier = Modifier
 ) {
     val (dotColor, label) = when (confidence.level) {
-        ConfidenceLevel.HIGH -> AtmosSafeMint to "Confiança alta"
-        ConfidenceLevel.MEDIUM -> AtmosAlertAmber to "Confiança média"
-        ConfidenceLevel.LOW -> AtmosAlertCoral to "Cenário instável"
+        ConfidenceLevel.HIGH -> AtmosSafeMint to "Alta precisão · ${confidence.scorePercent}%"
+        ConfidenceLevel.MEDIUM -> AtmosAlertAmber to "Precisão média · ${confidence.scorePercent}%"
+        ConfidenceLevel.LOW -> AtmosAlertCoral to "Instável · ${confidence.scorePercent}%"
     }
 
     Row(
@@ -380,7 +380,10 @@ fun ForecastConfidencePill(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum"
+            ),
             color = palette.textSecondary,
             maxLines = 1,
             softWrap = false

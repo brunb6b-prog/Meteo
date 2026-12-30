@@ -28,6 +28,7 @@ import com.example.domain.model.HourlyForecastPoint
 import com.example.domain.model.MinutelyRainPoint
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.OfficialFeedStatus
+import com.example.domain.model.WeatherEnsembleBlender
 import com.example.domain.model.WeatherLocation
 import com.example.domain.model.WeatherSnapshot
 import com.squareup.moshi.Types
@@ -270,7 +271,7 @@ class WeatherRepository(
                         runCatching {
                             NetworkResilience.execute(
                                 serviceKey = SERVICE_MODEL_COMPARISON,
-                                maxAttempts = 1,
+                                maxAttempts = 2,
                                 breaker = circuitBreaker
                             ) {
                                 forecastApi.getModelComparison(
@@ -279,7 +280,21 @@ class WeatherRepository(
                                     timezone = tz
                                 )
                             }
-                        }.getOrNull()
+                        }.getOrElse {
+                            // Graceful fallback to core 2-model comparison if an extended model times out
+                            runCatching {
+                                forecastApi.getModelComparison(
+                                    latitude = location.latitude,
+                                    longitude = location.longitude,
+                                    hourly = "temperature_2m,precipitation_probability,precipitation",
+                                    daily = "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum",
+                                    models = "ecmwf_ifs025,gfs_seamless",
+                                    timezone = tz,
+                                    forecastDays = 3,
+                                    forecastHours = 24
+                                )
+                            }.getOrNull()
+                        }
                     }
                     Triple(
                         forecastDeferred.await(),
@@ -289,19 +304,31 @@ class WeatherRepository(
                 }
 
                 val todayIso = forecastResponse.current?.time?.take(10)
-                val confidence = ForecastConfidenceEvaluator.evaluate(
+                val shouldBlendEnsemble = forecastModel == ForecastModel.AUTO
+                val evaluatedConfidence = ForecastConfidenceEvaluator.evaluate(
                     response = modelComparison,
-                    todayIsoDate = todayIso
+                    todayIsoDate = todayIso,
+                    consensusApplied = false
                 )
 
-                val snapshot = mapAndValidateForecast(
+                val baseSnapshot = mapAndValidateForecast(
                     locationKey = key,
                     location = location,
                     response = forecastResponse,
                     airQuality = airQualityData,
-                    confidence = confidence,
+                    confidence = evaluatedConfidence,
                     modelLabel = forecastModel.label
                 )
+
+                val snapshot = if (shouldBlendEnsemble && evaluatedConfidence != null && evaluatedConfidence.modelsCount >= 2) {
+                    WeatherEnsembleBlender.blendSnapshot(
+                        snapshot = baseSnapshot,
+                        comparison = modelComparison,
+                        confidence = evaluatedConfidence
+                    )
+                } else {
+                    baseSnapshot
+                }
 
                 val json = snapshotAdapter.toJson(snapshot)
                 val rainNext6 = snapshot.hourly.take(6).maxOfOrNull { it.precipitationProbability } ?: 0

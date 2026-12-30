@@ -23,7 +23,7 @@ enum class VisibilityUnit(val symbol: String, val label: String) {
 }
 
 enum class ForecastModel(val apiParam: String?, val label: String, val description: String) {
-    AUTO(null, "Automático", "Combina os melhores modelos globais."),
+    AUTO(null, "Automático", "Consenso ponderado de 4 modelos globais (Europeu, Alemão, Americano e Canadense) com filtro de divergências."),
     ECMWF("ecmwf_ifs025", "Europeu", "Muito consistente na tendência geral."),
     GFS("gfs_seamless", "Americano", "Bom para acompanhar frentes frias."),
     ICON("icon_seamless", "Alemão", "Bom detalhamento em curto prazo.")
@@ -162,6 +162,46 @@ data class MinutelyRainPoint(
 )
 
 @JsonClass(generateAdapter = true)
+data class ModelForecastSummary(
+    val id: String,
+    val label: String,
+    val shortCode: String,
+    val weight: Double,
+    val tempMaxC: Double,
+    val tempMinC: Double? = null,
+    val rainProb: Int? = null,
+    val rainSumMm: Double? = null,
+    val windMaxKmh: Double? = null,
+    val windGustMaxKmh: Double? = null,
+    val isOutlier: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class ConfidenceMetricBreakdown(
+    val temperatureScore: Int,
+    val rainScore: Int,
+    val windScore: Int? = null,
+    val hourlyStabilityScore: Int? = null,
+    val coveragePercent: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class DayConfidence(
+    val isoDate: String,
+    val scorePercent: Int,
+    val level: ConfidenceLevel,
+    val modelsCount: Int,
+    val tempSpreadC: Double,
+    val rainProbSpread: Int,
+    val rainSumSpreadMm: Double,
+    val windSpreadKmh: Double,
+    val consensusTempMaxC: Double? = null,
+    val consensusTempMinC: Double? = null,
+    val consensusRainProb: Int? = null,
+    val consensusRainSumMm: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class ForecastConfidence(
     val level: ConfidenceLevel,
     val summary: String,
@@ -170,7 +210,22 @@ data class ForecastConfidence(
     val primaryModelTempMaxC: Double?,
     val secondaryModelTempMaxC: Double?,
     val primaryModelRainProb: Int?,
-    val secondaryModelRainProb: Int?
+    val secondaryModelRainProb: Int?,
+    val scorePercent: Int = when (level) {
+        ConfidenceLevel.HIGH -> 86
+        ConfidenceLevel.MEDIUM -> 64
+        ConfidenceLevel.LOW -> 38
+    },
+    val dataCoveragePercent: Int = 100,
+    val modelsCount: Int = 2,
+    val rainSumDiffMm: Double = 0.0,
+    val tempMinDiffC: Double = 0.0,
+    val windDiffKmh: Double = 0.0,
+    val models: List<ModelForecastSummary> = emptyList(),
+    val dailyConfidence: List<DayConfidence> = emptyList(),
+    val breakdown: ConfidenceMetricBreakdown? = null,
+    val consensusApplied: Boolean = false,
+    val outlierModelLabel: String? = null
 )
 
 @JsonClass(generateAdapter = true)

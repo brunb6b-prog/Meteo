@@ -121,4 +121,202 @@ class WeatherLogicTest {
         assertFalse(filtered.any { it.type == PreventiveAlertType.THUNDERSTORM })
         assertFalse(filtered.any { it.type == PreventiveAlertType.HEAT_UV })
     }
+
+    @Test
+    fun `four-model evaluator detects outlier and keeps consensus robust`() {
+        val response = com.example.data.remote.dto.OpenMeteoModelComparisonResponse(
+            daily = com.example.data.remote.dto.ModelComparisonDailyDto(
+                time = listOf("2026-12-30", "2026-12-31"),
+                tempMaxEcmwf = listOf(26.0, 27.0),
+                tempMaxIcon = listOf(26.3, 27.2),
+                tempMaxGfs = listOf(25.8, 26.8),
+                tempMaxGem = listOf(34.0, 27.1), // Erratic outlier today!
+                tempMinEcmwf = listOf(18.0, 19.0),
+                tempMinIcon = listOf(18.2, 19.1),
+                tempMinGfs = listOf(17.9, 18.8),
+                tempMinGem = listOf(18.1, 19.0),
+                rainProbEcmwf = listOf(20, 40),
+                rainProbIcon = listOf(25, 45),
+                rainProbGfs = listOf(22, 42),
+                rainProbGem = listOf(25, 40),
+                rainSumEcmwf = listOf(0.4, 3.0),
+                rainSumIcon = listOf(0.5, 3.2),
+                rainSumGfs = listOf(0.3, 2.8),
+                rainSumGem = listOf(0.4, 3.1),
+                windMaxEcmwf = listOf(15.0, 18.0),
+                windMaxIcon = listOf(16.0, 17.5),
+                windMaxGfs = listOf(14.5, 19.0),
+                windMaxGem = listOf(15.5, 18.0)
+            )
+        )
+
+        val confidence = com.example.domain.model.ForecastConfidenceEvaluator.evaluate(response, "2026-12-30")
+        assertTrue(confidence != null)
+        confidence!!
+        assertEquals(4, confidence.modelsCount)
+        assertEquals("Canadense", confidence.outlierModelLabel)
+        assertEquals(com.example.domain.model.ConfidenceLevel.HIGH, confidence.level)
+        assertTrue(confidence.scorePercent >= 80)
+        assertEquals(2, confidence.dailyConfidence.size)
+        val consensusMax = confidence.dailyConfidence.first().consensusTempMaxC!!
+        // Dampened GEM should not pull consensus near 34C
+        assertTrue("Expected robust consensus near 26C, got $consensusMax", consensusMax < 27.5)
+    }
+
+    @Test
+    fun `dry-trace rain probability noise does not falsely trigger low confidence`() {
+        val dryNoisy = com.example.domain.model.ForecastConfidenceEvaluator.buildConfidence(
+            ecmwfTempMaxC = 25.0,
+            gfsTempMaxC = 25.4,
+            ecmwfRainProb = 10,
+            gfsRainProb = 48,
+            ecmwfRainSumMm = 0.0,
+            gfsRainSumMm = 0.3
+        )
+        assertEquals(com.example.domain.model.ConfidenceLevel.HIGH, dryNoisy.level)
+
+        val realRainConflict = com.example.domain.model.ForecastConfidenceEvaluator.buildConfidence(
+            ecmwfTempMaxC = 25.0,
+            gfsTempMaxC = 25.4,
+            ecmwfRainProb = 10,
+            gfsRainProb = 85,
+            ecmwfRainSumMm = 0.0,
+            gfsRainSumMm = 24.0
+        )
+        assertTrue(realRainConflict.scorePercent < dryNoisy.scorePercent - 20)
+        assertEquals(com.example.domain.model.ConfidenceLevel.LOW, realRainConflict.level)
+    }
+
+    @Test
+    fun `missing rain data caps confidence honestly`() {
+        val response = com.example.data.remote.dto.OpenMeteoModelComparisonResponse(
+            daily = com.example.data.remote.dto.ModelComparisonDailyDto(
+                time = listOf("2026-12-30"),
+                tempMaxEcmwf = listOf(26.0),
+                tempMaxGfs = listOf(26.1)
+            )
+        )
+        val confidence = com.example.domain.model.ForecastConfidenceEvaluator.evaluate(response, "2026-12-30")
+        assertTrue(confidence != null)
+        assertTrue(confidence!!.scorePercent <= 74)
+        assertTrue(confidence.dataCoveragePercent < 50)
+    }
+
+    @Test
+    fun `ensemble blender combines daily and hourly forecasts while preserving invariants`() {
+        val baseSnapshot = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 24.0,
+                feelsLikeC = 24.5,
+                humidityPercent = 60,
+                precipitationMm = 0.0,
+                weatherCode = 2,
+                cloudCoverPercent = 30,
+                pressureHpa = 1013.0,
+                windSpeedKmh = 12.0,
+                windGustsKmh = 20.0,
+                windDirectionDeg = 90,
+                isDay = true
+            ),
+            hourly = listOf(
+                HourlyForecastPoint(
+                    isoTime = "2026-12-30T12:00",
+                    hourLabel = "Agora",
+                    temperatureC = 24.0,
+                    feelsLikeC = 25.0,
+                    precipitationProbability = 10,
+                    precipitationMm = 0.0,
+                    weatherCode = 2,
+                    windSpeedKmh = 10.0,
+                    windGustsKmh = 15.0,
+                    uvIndex = 6.0,
+                    isDay = true
+                )
+            ),
+            daily = listOf(
+                com.example.domain.model.DailyForecastPoint(
+                    isoDate = "2026-12-30",
+                    dayLabel = "Hoje",
+                    shortDate = "30/12",
+                    weatherCode = 2,
+                    tempMaxC = 24.0,
+                    tempMinC = 17.0,
+                    feelsLikeMaxC = 25.0,
+                    sunriseIso = "",
+                    sunsetIso = "",
+                    sunriseLabel = "05:30",
+                    sunsetLabel = "18:50",
+                    uvIndexMax = 9.0,
+                    precipitationSumMm = 0.0,
+                    precipitationProbabilityMax = 10,
+                    windSpeedMaxKmh = 15.0,
+                    windGustsMaxKmh = 22.0
+                )
+            ),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+
+        val comparison = com.example.data.remote.dto.OpenMeteoModelComparisonResponse(
+            hourly = com.example.data.remote.dto.ModelComparisonHourlyDto(
+                time = listOf("2026-12-30T12:00"),
+                tempEcmwf = listOf(27.0),
+                tempIcon = listOf(28.0),
+                tempGfs = listOf(27.0),
+                tempGem = listOf(28.0),
+                rainProbEcmwf = listOf(40),
+                rainProbIcon = listOf(50),
+                rainProbGfs = listOf(40),
+                rainProbGem = listOf(50),
+                rainMmEcmwf = listOf(1.0),
+                rainMmIcon = listOf(2.0),
+                rainMmGfs = listOf(1.0),
+                rainMmGem = listOf(1.5),
+                windEcmwf = listOf(20.0),
+                windIcon = listOf(22.0),
+                windGfs = listOf(18.0),
+                windGem = listOf(20.0)
+            ),
+            daily = com.example.data.remote.dto.ModelComparisonDailyDto(
+                time = listOf("2026-12-30"),
+                tempMaxEcmwf = listOf(28.0),
+                tempMaxIcon = listOf(28.5),
+                tempMaxGfs = listOf(27.5),
+                tempMaxGem = listOf(28.0),
+                tempMinEcmwf = listOf(18.0),
+                tempMinIcon = listOf(18.5),
+                tempMinGfs = listOf(17.5),
+                tempMinGem = listOf(18.0),
+                rainProbEcmwf = listOf(50),
+                rainProbIcon = listOf(60),
+                rainProbGfs = listOf(50),
+                rainProbGem = listOf(55),
+                rainSumEcmwf = listOf(4.0),
+                rainSumIcon = listOf(5.0),
+                rainSumGfs = listOf(3.0),
+                rainSumGem = listOf(4.0),
+                windMaxEcmwf = listOf(24.0),
+                windMaxIcon = listOf(26.0),
+                windMaxGfs = listOf(22.0),
+                windMaxGem = listOf(24.0),
+                windGustMaxEcmwf = listOf(38.0),
+                windGustMaxIcon = listOf(40.0),
+                windGustMaxGfs = listOf(35.0),
+                windGustMaxGem = listOf(37.0)
+            )
+        )
+
+        val confidence = com.example.domain.model.ForecastConfidenceEvaluator.evaluate(comparison, "2026-12-30")
+        val blended = com.example.domain.model.WeatherEnsembleBlender.blendSnapshot(baseSnapshot, comparison, confidence)
+
+        assertTrue(blended.confidence?.consensusApplied == true)
+        assertTrue(blended.daily.first().tempMaxC in 27.8..28.3)
+        assertTrue(blended.daily.first().tempMinC <= blended.daily.first().tempMaxC)
+        assertTrue(blended.daily.first().windGustsMaxKmh >= blended.daily.first().windSpeedMaxKmh)
+        assertTrue(blended.daily.first().feelsLikeMaxC > baseSnapshot.daily.first().feelsLikeMaxC)
+        assertTrue(blended.hourly.first().temperatureC in 27.2..27.8)
+        assertTrue(blended.hourly.first().precipitationProbability in 40..50)
+    }
 }

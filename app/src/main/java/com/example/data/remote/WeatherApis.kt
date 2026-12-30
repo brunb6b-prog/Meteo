@@ -36,10 +36,14 @@ interface OpenMeteoForecastApi {
     suspend fun getModelComparison(
         @Query("latitude") latitude: Double,
         @Query("longitude") longitude: Double,
-        @Query("daily") daily: String = "temperature_2m_max,precipitation_probability_max,precipitation_sum",
-        @Query("models") models: String = "ecmwf_ifs025,gfs_seamless",
+        @Query("hourly") hourly: String =
+            "temperature_2m,precipitation_probability,precipitation,wind_speed_10m",
+        @Query("daily") daily: String =
+            "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max",
+        @Query("models") models: String = "ecmwf_ifs025,gfs_seamless,icon_seamless,gem_seamless",
         @Query("timezone") timezone: String = "auto",
-        @Query("forecast_days") forecastDays: Int = 2
+        @Query("forecast_days") forecastDays: Int = 7,
+        @Query("forecast_hours") forecastHours: Int = 36
     ): OpenMeteoModelComparisonResponse
 }
 

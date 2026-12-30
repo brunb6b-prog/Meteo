@@ -24,7 +24,29 @@ data class Minutely15Dto(
 
 @JsonClass(generateAdapter = true)
 data class OpenMeteoModelComparisonResponse(
+    val hourly: ModelComparisonHourlyDto? = null,
     val daily: ModelComparisonDailyDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ModelComparisonHourlyDto(
+    val time: List<String>? = null,
+    @Json(name = "temperature_2m_ecmwf_ifs025") val tempEcmwf: List<Double?>? = null,
+    @Json(name = "temperature_2m_gfs_seamless") val tempGfs: List<Double?>? = null,
+    @Json(name = "temperature_2m_icon_seamless") val tempIcon: List<Double?>? = null,
+    @Json(name = "temperature_2m_gem_seamless") val tempGem: List<Double?>? = null,
+    @Json(name = "precipitation_probability_ecmwf_ifs025") val rainProbEcmwf: List<Int?>? = null,
+    @Json(name = "precipitation_probability_gfs_seamless") val rainProbGfs: List<Int?>? = null,
+    @Json(name = "precipitation_probability_icon_seamless") val rainProbIcon: List<Int?>? = null,
+    @Json(name = "precipitation_probability_gem_seamless") val rainProbGem: List<Int?>? = null,
+    @Json(name = "precipitation_ecmwf_ifs025") val rainMmEcmwf: List<Double?>? = null,
+    @Json(name = "precipitation_gfs_seamless") val rainMmGfs: List<Double?>? = null,
+    @Json(name = "precipitation_icon_seamless") val rainMmIcon: List<Double?>? = null,
+    @Json(name = "precipitation_gem_seamless") val rainMmGem: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_ecmwf_ifs025") val windEcmwf: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_gfs_seamless") val windGfs: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_icon_seamless") val windIcon: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_gem_seamless") val windGem: List<Double?>? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -32,10 +54,28 @@ data class ModelComparisonDailyDto(
     val time: List<String>? = null,
     @Json(name = "temperature_2m_max_ecmwf_ifs025") val tempMaxEcmwf: List<Double?>? = null,
     @Json(name = "temperature_2m_max_gfs_seamless") val tempMaxGfs: List<Double?>? = null,
+    @Json(name = "temperature_2m_max_icon_seamless") val tempMaxIcon: List<Double?>? = null,
+    @Json(name = "temperature_2m_max_gem_seamless") val tempMaxGem: List<Double?>? = null,
+    @Json(name = "temperature_2m_min_ecmwf_ifs025") val tempMinEcmwf: List<Double?>? = null,
+    @Json(name = "temperature_2m_min_gfs_seamless") val tempMinGfs: List<Double?>? = null,
+    @Json(name = "temperature_2m_min_icon_seamless") val tempMinIcon: List<Double?>? = null,
+    @Json(name = "temperature_2m_min_gem_seamless") val tempMinGem: List<Double?>? = null,
     @Json(name = "precipitation_probability_max_ecmwf_ifs025") val rainProbEcmwf: List<Int?>? = null,
     @Json(name = "precipitation_probability_max_gfs_seamless") val rainProbGfs: List<Int?>? = null,
+    @Json(name = "precipitation_probability_max_icon_seamless") val rainProbIcon: List<Int?>? = null,
+    @Json(name = "precipitation_probability_max_gem_seamless") val rainProbGem: List<Int?>? = null,
     @Json(name = "precipitation_sum_ecmwf_ifs025") val rainSumEcmwf: List<Double?>? = null,
-    @Json(name = "precipitation_sum_gfs_seamless") val rainSumGfs: List<Double?>? = null
+    @Json(name = "precipitation_sum_gfs_seamless") val rainSumGfs: List<Double?>? = null,
+    @Json(name = "precipitation_sum_icon_seamless") val rainSumIcon: List<Double?>? = null,
+    @Json(name = "precipitation_sum_gem_seamless") val rainSumGem: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_max_ecmwf_ifs025") val windMaxEcmwf: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_max_gfs_seamless") val windMaxGfs: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_max_icon_seamless") val windMaxIcon: List<Double?>? = null,
+    @Json(name = "wind_speed_10m_max_gem_seamless") val windMaxGem: List<Double?>? = null,
+    @Json(name = "wind_gusts_10m_max_ecmwf_ifs025") val windGustMaxEcmwf: List<Double?>? = null,
+    @Json(name = "wind_gusts_10m_max_gfs_seamless") val windGustMaxGfs: List<Double?>? = null,
+    @Json(name = "wind_gusts_10m_max_icon_seamless") val windGustMaxIcon: List<Double?>? = null,
+    @Json(name = "wind_gusts_10m_max_gem_seamless") val windGustMaxGem: List<Double?>? = null
 )
 
 @JsonClass(generateAdapter = true)
