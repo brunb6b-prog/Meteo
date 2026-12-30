@@ -33,7 +33,7 @@ object WeatherSecurityValidator {
         "rainviewer.com",
         "api.rainviewer.com",
         "tilecache.rainviewer.com",
-        "basemaps.cartocdn.com",
+        "server.arcgisonline.com",
         "eonet.gsfc.nasa.gov",
         "nasa.gov"
     )
@@ -46,7 +46,7 @@ object WeatherSecurityValidator {
         "rainviewer.com",
         "api.rainviewer.com",
         "tilecache.rainviewer.com",
-        "basemaps.cartocdn.com"
+        "server.arcgisonline.com"
     )
 
     /**

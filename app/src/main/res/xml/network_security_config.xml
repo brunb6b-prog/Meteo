@@ -13,7 +13,7 @@
         <domain includeSubdomains="true">photon.komoot.io</domain>
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">rainviewer.com</domain>
-        <domain includeSubdomains="true">cartocdn.com</domain>
+        <domain includeSubdomains="true">arcgisonline.com</domain>
         <domain includeSubdomains="true">nasa.gov</domain>
         <trust-anchors>
             <certificates src="system" />

@@ -35,7 +35,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -201,7 +204,7 @@ fun RadarScreen(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             RadarFloatControlButton(
                 onClick = {
@@ -393,6 +396,15 @@ fun RadarScreen(
                     color = Color.White.copy(alpha = 0.72f)
                 )
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Mapa: Esri · Radar: RainViewer",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.align(Alignment.End)
+            )
         }
     }
 }
@@ -404,13 +416,14 @@ private fun RadarFloatControlButton(
     testTag: String,
     content: @Composable () -> Unit
 ) {
-    IconButton(
+    Surface(
         onClick = onClick,
+        shape = CircleShape,
+        color = Color(0xDC091628),
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, Color.White.copy(alpha = 0.26f)),
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
-            .background(Color(0xD2091628))
-            .border(0.6.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+            .semantics { contentDescription = description }
             .testTag(testTag)
     ) {
         Box(contentAlignment = Alignment.Center) {

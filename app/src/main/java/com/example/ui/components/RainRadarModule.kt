@@ -4,9 +4,9 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -49,11 +50,13 @@ import com.example.data.repository.RadarTimeline
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * Lightweight native Jetpack Compose tile compositor combining CARTO basemap PNG tiles
- * and live RainViewer precipitation radar overlay tiles (zero WebViews, zero API keys).
+ * Lightweight native Jetpack Compose tile compositor combining Esri World Dark Gray basemap
+ * + reference label tiles and live RainViewer precipitation radar overlay tiles
+ * (zero WebViews, zero API keys).
  */
 @Composable
 fun RainRadarMapCanvas(
@@ -70,81 +73,94 @@ fun RainRadarMapCanvas(
 ) {
     val loadedTiles = remember { mutableStateMapOf<String, Bitmap>() }
     var tileTick by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current.density
 
-    // Determine visible tile grid radius gently based on zoom/pan
     val centerTile = remember(latitude, longitude, zoom) {
         RadarTileRepository.latLonToTileFractional(latitude, longitude, zoom)
     }
 
-    val tileShiftX = (panOffsetPx.x / 256f).roundToInt()
-    val tileShiftY = (panOffsetPx.y / 256f).roundToInt()
-    val baseCx = RadarTileRepository.floorTile(centerTile.first) - tileShiftX
-    val baseCy = RadarTileRepository.floorTile(centerTile.second) - tileShiftY
-
-    LaunchedEffect(baseCx, baseCy, zoom, timeline?.host, activeFrame?.path) {
-        val urlsToFetch = ArrayList<String>(18)
-        for (dy in -1..1) {
-            val ty = baseCy + dy
-            if (!RadarTileRepository.isValidTileY(ty, zoom)) continue
-            for (dx in -1..1) {
-                val tx = RadarTileRepository.wrapTileX(baseCx + dx, zoom)
-                val baseUrl = RadarTileRepository.baseMapTileUrl(zoom, tx, ty)
-                val cachedBase = repository.getCachedTile(baseUrl)
-                if (cachedBase != null) {
-                    loadedTiles[baseUrl] = cachedBase
-                } else {
-                    urlsToFetch.add(baseUrl)
-                }
-                if (timeline != null && activeFrame != null) {
-                    val radUrl = RadarTileRepository.radarTileUrl(timeline.host, activeFrame.path, zoom, tx, ty)
-                    val cachedRad = repository.getCachedTile(radUrl)
-                    if (cachedRad != null) {
-                        loadedTiles[radUrl] = cachedRad
-                    } else {
-                        urlsToFetch.add(radUrl)
-                    }
-                }
-            }
-        }
-        if (urlsToFetch.isNotEmpty()) {
-            coroutineScope {
-                urlsToFetch.map { url ->
-                    async {
-                        val bmp = repository.fetchTile(url)
-                        if (bmp != null) {
-                            loadedTiles[url] = bmp
-                        }
-                    }
-                }.awaitAll()
-            }
-            tileTick++
-        }
-    }
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier.background(Color(0xFF0E1726))
     ) {
+        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val tileSize = RadarTileRepository.TILE_SIZE_PX.toFloat() * density.coerceIn(1f, 2f) * 0.72f
+        val viewCx = widthPx / 2f + panOffsetPx.x
+        val viewCy = heightPx / 2f + panOffsetPx.y
+        val fracX = centerTile.first
+        val fracY = centerTile.second
+
+        val startTileX = RadarTileRepository.floorTile(fracX - viewCx / tileSize)
+        val endTileX = RadarTileRepository.floorTile(fracX + (widthPx - viewCx) / tileSize)
+        val startTileY = RadarTileRepository.floorTile(fracY - viewCy / tileSize)
+        val endTileY = RadarTileRepository.floorTile(fracY + (heightPx - viewCy) / tileSize)
+
+        // Cap fetch range per axis safely while always covering tall phone screens
+        val safeStartX = maxOf(startTileX, (startTileX + endTileX) / 2 - 3)
+        val safeEndX = minOf(endTileX, (startTileX + endTileX) / 2 + 3)
+        val safeStartY = maxOf(startTileY, (startTileY + endTileY) / 2 - 4)
+        val safeEndY = minOf(endTileY, (startTileY + endTileY) / 2 + 4)
+
+        LaunchedEffect(safeStartX, safeEndX, safeStartY, safeEndY, zoom, timeline?.host, activeFrame?.path) {
+            val urlsToFetch = ArrayList<String>(48)
+            for (ty in safeStartY..safeEndY) {
+                if (!RadarTileRepository.isValidTileY(ty, zoom)) continue
+                for (txRaw in safeStartX..safeEndX) {
+                    val tx = RadarTileRepository.wrapTileX(txRaw, zoom)
+                    val baseUrl = RadarTileRepository.baseMapTileUrl(zoom, tx, ty)
+                    val cachedBase = repository.getCachedTile(baseUrl)
+                    if (cachedBase != null) {
+                        loadedTiles[baseUrl] = cachedBase
+                    } else {
+                        urlsToFetch.add(baseUrl)
+                    }
+
+                    val labelUrl = RadarTileRepository.baseMapLabelsTileUrl(zoom, tx, ty)
+                    val cachedLabel = repository.getCachedTile(labelUrl)
+                    if (cachedLabel != null) {
+                        loadedTiles[labelUrl] = cachedLabel
+                    } else {
+                        urlsToFetch.add(labelUrl)
+                    }
+
+                    if (timeline != null && activeFrame != null) {
+                        val radUrl = RadarTileRepository.radarTileUrl(timeline.host, activeFrame.path, zoom, tx, ty)
+                        val cachedRad = repository.getCachedTile(radUrl)
+                        if (cachedRad != null) {
+                            loadedTiles[radUrl] = cachedRad
+                        } else {
+                            urlsToFetch.add(radUrl)
+                        }
+                    }
+                }
+            }
+            if (urlsToFetch.isNotEmpty()) {
+                coroutineScope {
+                    urlsToFetch.distinct().map { url ->
+                        async {
+                            val bmp = repository.fetchTile(url)
+                            if (bmp != null) {
+                                loadedTiles[url] = bmp
+                            }
+                        }
+                    }.awaitAll()
+                }
+                tileTick++
+            }
+        }
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             // Read tick cleanly in draw scope to repaint when tiles arrive
             val _tick = tileTick
-            val tileSize = RadarTileRepository.TILE_SIZE_PX.toFloat() * density.coerceIn(1f, 2f) * 0.72f
-            val viewCx = size.width / 2f + panOffsetPx.x
-            val viewCy = size.height / 2f + panOffsetPx.y
-            val fracX = centerTile.first
-            val fracY = centerTile.second
+            val drawSize = ceil(tileSize).toInt() + 1
 
-            val startTileX = RadarTileRepository.floorTile(fracX - viewCx / tileSize) - 1
-            val endTileX = RadarTileRepository.floorTile(fracX + (size.width - viewCx) / tileSize) + 1
-            val startTileY = RadarTileRepository.floorTile(fracY - viewCy / tileSize) - 1
-            val endTileY = RadarTileRepository.floorTile(fracY + (size.height - viewCy) / tileSize) + 1
-
-            for (ty in startTileY..endTileY) {
+            for (ty in safeStartY..safeEndY) {
                 if (!RadarTileRepository.isValidTileY(ty, zoom)) continue
                 val drawTop = (viewCy + (ty - fracY) * tileSize).roundToInt()
-                val drawSize = kotlin.math.ceil(tileSize).toInt() + 1
-                for (txRaw in startTileX..endTileX) {
+                for (txRaw in safeStartX..safeEndX) {
                     val tx = RadarTileRepository.wrapTileX(txRaw, zoom)
                     val drawLeft = (viewCx + (txRaw - fracX) * tileSize).roundToInt()
+
                     val baseUrl = RadarTileRepository.baseMapTileUrl(zoom, tx, ty)
                     loadedTiles[baseUrl]?.let { bmp ->
                         drawImage(
@@ -153,6 +169,7 @@ fun RainRadarMapCanvas(
                             dstSize = IntSize(drawSize, drawSize)
                         )
                     }
+
                     if (timeline != null && activeFrame != null) {
                         val radUrl = RadarTileRepository.radarTileUrl(timeline.host, activeFrame.path, zoom, tx, ty)
                         loadedTiles[radUrl]?.let { bmp ->
@@ -163,6 +180,16 @@ fun RainRadarMapCanvas(
                                 alpha = radarAlpha
                             )
                         }
+                    }
+
+                    val labelUrl = RadarTileRepository.baseMapLabelsTileUrl(zoom, tx, ty)
+                    loadedTiles[labelUrl]?.let { bmp ->
+                        drawImage(
+                            image = bmp.asImageBitmap(),
+                            dstOffset = IntOffset(drawLeft, drawTop),
+                            dstSize = IntSize(drawSize, drawSize),
+                            alpha = 0.85f
+                        )
                     }
                 }
             }

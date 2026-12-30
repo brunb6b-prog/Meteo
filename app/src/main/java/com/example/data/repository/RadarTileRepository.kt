@@ -35,14 +35,14 @@ data class RadarTimeline(
 )
 
 /**
- * Lightweight native tile repository combining CARTO dark basemap tiles with
- * live animated RainViewer precipitation radar frames — zero WebViews, zero API keys.
+ * Lightweight native tile repository combining Esri World Dark Gray basemap + reference labels
+ * with live animated RainViewer precipitation radar frames — zero WebViews, zero API keys.
  */
 class RadarTileRepository(
     private val rainViewerApi: RainViewerApi = NetworkModule.rainViewerApi,
     private val tileClient: OkHttpClient = NetworkModule.tileOkHttpClient
 ) {
-    private val bitmapCache = object : LruCache<String, Bitmap>(16 * 1024) {
+    private val bitmapCache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.byteCount / 1024).coerceAtLeast(1)
     }
@@ -114,7 +114,7 @@ class RadarTileRepository(
         runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ATMOSWeatherAndroid/2.3")
+                .header("User-Agent", "ATMOSWeatherAndroid/2.4")
                 .build()
             tileClient.newCall(req).execute().use { response ->
                 if (!response.isSuccessful) return@use null
@@ -136,8 +136,14 @@ class RadarTileRepository(
         fun baseMapTileUrl(z: Int, x: Int, y: Int): String {
             val n = 1 shl z
             val wrappedX = ((x % n) + n) % n
-            val sub = arrayOf("a", "b", "c")[(wrappedX + y).mod(3)]
-            return "https://${sub}.basemaps.cartocdn.com/dark_all/$z/$wrappedX/$y.png"
+            // Esri ArcGIS REST tiles use {z}/{y}/{x} order
+            return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$z/$y/$wrappedX"
+        }
+
+        fun baseMapLabelsTileUrl(z: Int, x: Int, y: Int): String {
+            val n = 1 shl z
+            val wrappedX = ((x % n) + n) % n
+            return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/$z/$y/$wrappedX"
         }
 
         fun radarTileUrl(host: String, path: String, z: Int, x: Int, y: Int): String {
