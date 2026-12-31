@@ -144,7 +144,7 @@ fun AlertsScreen(
         val summaryColor = when {
             officialCount > 0 -> AtmosAlertCoral
             preventiveCount > 0 || satelliteCount > 0 -> AtmosAlertAmber
-            else -> AtmosSafeMint
+            else -> palette.accent
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +238,7 @@ fun AlertsScreen(
                                 else "agora"
                             }.",
                             Icons.Rounded.CheckCircle,
-                            AtmosSafeMint
+                            palette.accent
                         )
                         OfficialFeedStatus.UNAVAILABLE_REGION -> Quad(
                             "Sem avisos oficiais para esta região",
@@ -256,7 +256,7 @@ fun AlertsScreen(
                             "Nenhum aviso oficial ativo",
                             "Tudo tranquilo nos comunicados oficiais.",
                             Icons.Rounded.CheckCircle,
-                            AtmosSafeMint
+                            palette.accent
                         )
                     }
                     LiquidGlassCard(
@@ -351,7 +351,7 @@ fun AlertsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = AtmosSafeMint,
+                                tint = palette.accent,
                                 modifier = Modifier.size(22.dp)
                             )
                             Column {

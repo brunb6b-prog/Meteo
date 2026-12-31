@@ -114,7 +114,7 @@ class RadarTileRepository(
         runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ATMOSWeatherAndroid/2.6")
+                .header("User-Agent", "ATMOSWeatherAndroid/2.7")
                 .build()
             tileClient.newCall(req).execute().use { response ->
                 if (!response.isSuccessful) return@use null

@@ -11,6 +11,7 @@ import com.example.data.remote.InmetAlertsApi
 import com.example.data.remote.NetworkModule
 import com.example.data.remote.NwsAlertsApi
 import com.example.data.remote.OpenMeteoAirQualityApi
+import com.example.data.remote.OpenMeteoArchiveApi
 import com.example.data.remote.OpenMeteoForecastApi
 import com.example.data.remote.OpenMeteoGeocodingApi
 import com.example.data.remote.PhotonGeocodingApi
@@ -41,6 +42,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class WeatherFetchResult(
     val snapshot: WeatherSnapshot,
@@ -62,9 +64,11 @@ class WeatherRepository(
     private val photonGeocodingApi: PhotonGeocodingApi = NetworkModule.photonGeocodingApi,
     private val nwsAlertsApi: NwsAlertsApi = NetworkModule.nwsAlertsApi,
     private val inmetAlertsApi: InmetAlertsApi = NetworkModule.inmetAlertsApi,
-    private val circuitBreaker: ServiceCircuitBreaker = NetworkResilience.defaultBreaker
+    private val circuitBreaker: ServiceCircuitBreaker = NetworkResilience.defaultBreaker,
+    private val archiveApi: OpenMeteoArchiveApi = NetworkModule.archiveApi
 ) {
 
+    private val historicalAvgCache = ConcurrentHashMap<String, Double>()
     private val snapshotAdapter = NetworkModule.moshi.adapter(WeatherSnapshot::class.java)
     private val alertsListAdapter = NetworkModule.moshi.adapter<List<OfficialAlert>>(
         Types.newParameterizedType(List::class.java, OfficialAlert::class.java)
@@ -99,6 +103,54 @@ class WeatherRepository(
         val max = today.optDouble("tempMaxC", Double.NaN)
         if (min.isNaN() || max.isNaN()) null else (min to max)
     }.getOrNull()
+
+    private data class FetchBundle(
+        val forecast: OpenMeteoForecastResponse,
+        val airQuality: AirQualityData?,
+        val comparison: com.example.data.remote.dto.OpenMeteoModelComparisonResponse?,
+        val historicalAvgMaxC: Double?
+    )
+
+    private suspend fun fetchHistoricalAvgMaxC(
+        locationKey: String,
+        latitude: Double,
+        longitude: Double,
+        timezone: String
+    ): Double? {
+        val cal = Calendar.getInstance()
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val cacheKey = "${locationKey}_${month}_${day}"
+        historicalAvgCache[cacheKey]?.let { return it }
+
+        val endCal = Calendar.getInstance().apply { add(Calendar.YEAR, -1) }
+        val startCal = Calendar.getInstance().apply { add(Calendar.YEAR, -5) }
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+        val resp = archiveApi.getDailyHistorical(
+            latitude = latitude,
+            longitude = longitude,
+            startDate = fmt.format(startCal.time),
+            endDate = fmt.format(endCal.time),
+            timezone = timezone
+        )
+        val times = resp.daily?.time.orEmpty()
+        val highs = resp.daily?.temperature2mMax.orEmpty()
+        val targetDoy = cal.get(Calendar.DAY_OF_YEAR)
+        val parseCal = Calendar.getInstance()
+        val matching = times.zip(highs).mapNotNull { (iso, maxT) ->
+            val validTemp = maxT?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) } ?: return@mapNotNull null
+            val parsedDate = runCatching { fmt.parse(iso) }.getOrNull() ?: return@mapNotNull null
+            parseCal.time = parsedDate
+            val doy = parseCal.get(Calendar.DAY_OF_YEAR)
+            val rawDiff = kotlin.math.abs(doy - targetDoy)
+            val wrapDiff = minOf(rawDiff, 365 - rawDiff)
+            if (wrapDiff <= 4) validTemp else null
+        }
+        if (matching.isEmpty()) return null
+        val avg = matching.average()
+        historicalAvgCache[cacheKey] = avg
+        return avg
+    }
 
     val cachedSnapshotsByLocationId: Flow<Map<String, WeatherSnapshot>> = combine(
         dao.observeSavedLocations(),
@@ -228,7 +280,7 @@ class WeatherRepository(
             val key = WeatherSecurityValidator.locationKey(location.latitude, location.longitude)
             val tz = location.timezone.ifBlank { "auto" }
             try {
-                val (forecastResponse, airQualityData, modelComparison) = coroutineScope {
+                val bundle = coroutineScope {
                     val forecastDeferred = async {
                         NetworkResilience.execute(
                             serviceKey = SERVICE_FORECAST,
@@ -257,14 +309,41 @@ class WeatherRepository(
                                 )
                             }
                             response.current?.let { dto ->
+                                val hourlyDto = response.hourly
+                                val hourlyTimes = hourlyDto?.time.orEmpty().take(24)
+                                val hourlyAqiValues = hourlyDto?.europeanAqi.orEmpty().take(24)
+                                val pairedAqi = hourlyTimes.zip(hourlyAqiValues).mapNotNull { (iso, value) ->
+                                    val safe = value?.takeIf { it in 0..500 } ?: return@mapNotNull null
+                                    extractHourMinute(iso) to safe
+                                }
+                                val maxPollen = listOfNotNull(
+                                    hourlyDto?.grassPollen?.filterNotNull()?.maxOrNull(),
+                                    hourlyDto?.birchPollen?.filterNotNull()?.maxOrNull(),
+                                    hourlyDto?.ragweedPollen?.filterNotNull()?.maxOrNull()
+                                ).maxOrNull()
+                                val pollenLabel = when {
+                                    maxPollen == null || maxPollen < 1.0 -> null
+                                    maxPollen >= 50.0 -> "Alto"
+                                    maxPollen >= 15.0 -> "Moderado"
+                                    else -> "Baixo"
+                                }
                                 AirQualityData(
                                     europeanAqi = dto.europeanAqi?.takeIf { it in 0..500 },
                                     usAqi = dto.usAqi?.takeIf { it in 0..500 },
                                     pm25 = dto.pm25?.takeIf { it.isFinite() && it in 0.0..1500.0 },
                                     pm10 = dto.pm10?.takeIf { it.isFinite() && it in 0.0..2000.0 },
-                                    ozone = dto.ozone?.takeIf { it.isFinite() && it in 0.0..1000.0 }
+                                    ozone = dto.ozone?.takeIf { it.isFinite() && it in 0.0..1000.0 },
+                                    dust = dto.dust?.takeIf { it.isFinite() && it in 0.0..2000.0 },
+                                    pollenPeakLevel = pollenLabel,
+                                    hourlyAqi = pairedAqi.map { it.second },
+                                    hourlyAqiLabels = pairedAqi.map { it.first }
                                 )
                             }
+                        }.getOrNull()
+                    }
+                    val historicalDeferred = async {
+                        runCatching {
+                            fetchHistoricalAvgMaxC(key, location.latitude, location.longitude, tz)
                         }.getOrNull()
                     }
                     val comparisonDeferred = async {
@@ -296,17 +375,18 @@ class WeatherRepository(
                             }.getOrNull()
                         }
                     }
-                    Triple(
-                        forecastDeferred.await(),
-                        aqiDeferred.await(),
-                        comparisonDeferred.await()
+                    FetchBundle(
+                        forecast = forecastDeferred.await(),
+                        airQuality = aqiDeferred.await(),
+                        comparison = comparisonDeferred.await(),
+                        historicalAvgMaxC = historicalDeferred.await()
                     )
                 }
 
-                val todayIso = forecastResponse.current?.time?.take(10)
+                val todayIso = bundle.forecast.current?.time?.take(10)
                 val shouldBlendEnsemble = forecastModel == ForecastModel.AUTO
                 val evaluatedConfidence = ForecastConfidenceEvaluator.evaluate(
-                    response = modelComparison,
+                    response = bundle.comparison,
                     todayIsoDate = todayIso,
                     consensusApplied = false
                 )
@@ -314,18 +394,18 @@ class WeatherRepository(
                 val baseSnapshot = mapAndValidateForecast(
                     locationKey = key,
                     location = location,
-                    response = forecastResponse,
-                    airQuality = airQualityData,
+                    response = bundle.forecast,
+                    airQuality = bundle.airQuality,
                     confidence = evaluatedConfidence,
                     modelLabel = forecastModel.label
-                )
+                ).copy(historicalAvgMaxC = bundle.historicalAvgMaxC)
 
                 val snapshot = if (shouldBlendEnsemble && evaluatedConfidence != null && evaluatedConfidence.modelsCount >= 2) {
                     WeatherEnsembleBlender.blendSnapshot(
                         snapshot = baseSnapshot,
-                        comparison = modelComparison,
+                        comparison = bundle.comparison,
                         confidence = evaluatedConfidence
-                    )
+                    ).copy(historicalAvgMaxC = bundle.historicalAvgMaxC)
                 } else {
                     baseSnapshot
                 }
@@ -793,19 +873,20 @@ class WeatherRepository(
             val uv = (hourlyDto.uvIndex?.getOrNull(idx) ?: 0.0).coerceIn(0.0, 20.0)
             val isDayVal = (hourlyDto.isDay?.getOrNull(idx) ?: 1) == 1
             val hourLabel = if (offset == 0) "Agora" else extractHourMinute(iso)
+            val isNow = offset == 0
 
             HourlyForecastPoint(
                 isoTime = iso,
                 hourLabel = hourLabel,
-                temperatureC = t,
-                feelsLikeC = f,
+                temperatureC = if (isNow) tempC else t,
+                feelsLikeC = if (isNow) feelsC else f,
                 precipitationProbability = pProb,
-                precipitationMm = pMm,
-                weatherCode = hourlyDto.weatherCode?.getOrNull(idx) ?: 0,
-                windSpeedKmh = wSpeed,
-                windGustsKmh = wGust,
+                precipitationMm = if (isNow) maxOf(pMm, precip) else pMm,
+                weatherCode = if (isNow) (currentDto.weatherCode ?: hourlyDto.weatherCode?.getOrNull(idx) ?: 0) else (hourlyDto.weatherCode?.getOrNull(idx) ?: 0),
+                windSpeedKmh = if (isNow) wind else wSpeed,
+                windGustsKmh = if (isNow) gusts else wGust,
                 uvIndex = uv,
-                isDay = isDayVal
+                isDay = if (isNow) ((currentDto.isDay ?: if (isDayVal) 1 else 0) == 1) else isDayVal
             )
         }.distinctBy { it.isoTime }
 

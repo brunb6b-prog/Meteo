@@ -596,4 +596,198 @@ class WeatherLogicTest {
         assertEquals("Subida rápida", HumanSummaryGenerator.pressureTendencyLabel(3.5))
         assertEquals(null, HumanSummaryGenerator.pressureTendencyLabel(null))
     }
+
+    @Test
+    fun `solar light cycle resolves dawn day golden hour dusk and night accurately`() {
+        val tz = java.util.TimeZone.getTimeZone("America/Sao_Paulo")
+        fun epochAt(hour: Int, minute: Int): Long {
+            return java.util.Calendar.getInstance(tz).apply {
+                set(2026, java.util.Calendar.DECEMBER, 30, hour, minute, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+
+        val sunriseIso = "2026-12-30T05:30"
+        val sunsetIso = "2026-12-30T18:50"
+
+        val dawn = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = sunriseIso, sunsetIso = sunsetIso,
+            sunriseLabel = "05:30", sunsetLabel = "18:50",
+            timezone = "America/Sao_Paulo", isDayFallback = true,
+            nowEpochMs = epochAt(5, 45)
+        )
+        assertEquals(com.example.domain.model.LightPhase.DAWN, dawn.phase)
+        assertEquals("Alvorada", dawn.eyebrowLabel)
+        assertTrue(dawn.isDaytime)
+        assertTrue(dawn.progress in 0.0f..0.1f)
+
+        val day = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = sunriseIso, sunsetIso = sunsetIso,
+            sunriseLabel = "05:30", sunsetLabel = "18:50",
+            timezone = "America/Sao_Paulo", isDayFallback = true,
+            nowEpochMs = epochAt(12, 10)
+        )
+        assertEquals(com.example.domain.model.LightPhase.DAY, day.phase)
+        assertTrue(day.progress in 0.45f..0.55f)
+
+        val golden = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = sunriseIso, sunsetIso = sunsetIso,
+            sunriseLabel = "05:30", sunsetLabel = "18:50",
+            timezone = "America/Sao_Paulo", isDayFallback = true,
+            nowEpochMs = epochAt(18, 10)
+        )
+        assertEquals(com.example.domain.model.LightPhase.GOLDEN_HOUR, golden.phase)
+        assertEquals("Hora dourada", golden.eyebrowLabel)
+        assertTrue(golden.progress in 0.90f..1.0f)
+
+        val dusk = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = sunriseIso, sunsetIso = sunsetIso,
+            sunriseLabel = "05:30", sunsetLabel = "18:50",
+            timezone = "America/Sao_Paulo", isDayFallback = false,
+            nowEpochMs = epochAt(19, 25)
+        )
+        assertEquals(com.example.domain.model.LightPhase.DUSK, dusk.phase)
+        assertEquals("Crepúsculo", dusk.eyebrowLabel)
+        assertFalse(dusk.isDaytime)
+
+        val night = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = sunriseIso, sunsetIso = sunsetIso,
+            sunriseLabel = "05:30", sunsetLabel = "18:50",
+            timezone = "America/Sao_Paulo", isDayFallback = false,
+            nowEpochMs = epochAt(23, 0)
+        )
+        assertEquals(com.example.domain.model.LightPhase.NIGHT, night.phase)
+        assertFalse(night.isDaytime)
+    }
+
+    @Test
+    fun `solar light cycle falls back gracefully when sunrise and sunset are missing`() {
+        val dayFallback = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = null, sunsetIso = null,
+            sunriseLabel = "--:--", sunsetLabel = "--:--",
+            timezone = "UTC", isDayFallback = true
+        )
+        assertEquals(com.example.domain.model.LightPhase.DAY, dayFallback.phase)
+        assertTrue(dayFallback.isDaytime)
+
+        val nightFallback = com.example.domain.model.SolarLightCycle.compute(
+            sunriseIso = "", sunsetIso = "",
+            sunriseLabel = null, sunsetLabel = null,
+            timezone = "invalid/tz", isDayFallback = false
+        )
+        assertEquals(com.example.domain.model.LightPhase.NIGHT, nightFallback.phase)
+        assertFalse(nightFallback.isDaytime)
+    }
+
+    @Test
+    fun `atmosphere palettes produce distinct calm mineral skies for dawn golden hour and dusk`() {
+        val dawn = com.example.ui.components.AtmospherePalettes.resolve(
+            com.example.domain.model.WeatherCategory.CLEAR, isDay = true, lightPhase = com.example.domain.model.LightPhase.DAWN
+        )
+        val day = com.example.ui.components.AtmospherePalettes.resolve(
+            com.example.domain.model.WeatherCategory.CLEAR, isDay = true, lightPhase = com.example.domain.model.LightPhase.DAY
+        )
+        val golden = com.example.ui.components.AtmospherePalettes.resolve(
+            com.example.domain.model.WeatherCategory.CLEAR, isDay = true, lightPhase = com.example.domain.model.LightPhase.GOLDEN_HOUR
+        )
+        val dusk = com.example.ui.components.AtmospherePalettes.resolve(
+            com.example.domain.model.WeatherCategory.CLEAR, isDay = false, lightPhase = com.example.domain.model.LightPhase.DUSK
+        )
+        val night = com.example.ui.components.AtmospherePalettes.resolve(
+            com.example.domain.model.WeatherCategory.CLEAR, isDay = false, lightPhase = com.example.domain.model.LightPhase.NIGHT
+        )
+
+        val bottoms = setOf(dawn.skyBottom, day.skyBottom, golden.skyBottom, dusk.skyBottom, night.skyBottom)
+        assertEquals(5, bottoms.size)
+        // Warm ivory primary text — never harsh pure #FFFFFF
+        assertFalse(day.textPrimary == androidx.compose.ui.graphics.Color.White)
+    }
+
+    @Test
+    fun `lifestyle tips include laundry drying and indoor humidity comfort states`() {
+        val idealSnapshot = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 26.0,
+                feelsLikeC = 26.0,
+                humidityPercent = 50,
+                precipitationMm = 0.0,
+                weatherCode = 0,
+                cloudCoverPercent = 10,
+                pressureHpa = 1015.0,
+                windSpeedKmh = 12.0,
+                windGustsKmh = 18.0,
+                windDirectionDeg = 120,
+                isDay = true,
+                uvIndex = 6.0,
+                dewPointC = 14.0
+            ),
+            hourly = listOf(
+                HourlyForecastPoint(
+                    isoTime = "2026-12-25T12:00",
+                    hourLabel = "12:00",
+                    temperatureC = 26.0,
+                    feelsLikeC = 26.0,
+                    precipitationProbability = 10,
+                    precipitationMm = 0.0,
+                    weatherCode = 0,
+                    windSpeedKmh = 12.0,
+                    windGustsKmh = 18.0,
+                    uvIndex = 6.0,
+                    isDay = true
+                )
+            ),
+            daily = emptyList(),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+        val idealTips = com.example.domain.model.AstronomicalAndLifestyle.buildLifestyleTips(idealSnapshot)
+        val idealLaundry = idealTips.first { it.icon == com.example.domain.model.LifestyleIcon.LAUNDRY }
+        val idealIndoor = idealTips.first { it.icon == com.example.domain.model.LifestyleIcon.INDOOR_HUMIDITY }
+        assertEquals("Seca rápido", idealLaundry.title)
+        assertTrue(idealLaundry.isPositive)
+        assertEquals("Conforto interno", idealIndoor.title)
+        assertTrue(idealIndoor.isPositive)
+
+        val wetSnapshot = idealSnapshot.copy(
+            current = idealSnapshot.current.copy(humidityPercent = 88, dewPointC = 24.5),
+            hourly = listOf(idealSnapshot.hourly.first().copy(precipitationProbability = 80, precipitationMm = 4.0))
+        )
+        val wetTips = com.example.domain.model.AstronomicalAndLifestyle.buildLifestyleTips(wetSnapshot)
+        val wetLaundry = wetTips.first { it.icon == com.example.domain.model.LifestyleIcon.LAUNDRY }
+        val wetIndoor = wetTips.first { it.icon == com.example.domain.model.LifestyleIcon.INDOOR_HUMIDITY }
+        assertEquals("Evite varal", wetLaundry.title)
+        assertFalse(wetLaundry.isPositive)
+        assertEquals("Risco de umidade", wetIndoor.title)
+        assertFalse(wetIndoor.isPositive)
+    }
+
+    @Test
+    fun `pressure alert hint flags rapid drops and rises only`() {
+        val drop = com.example.domain.model.AstronomicalAndLifestyle.computePressureAlertHint(-3.0)
+        val rise = com.example.domain.model.AstronomicalAndLifestyle.computePressureAlertHint(3.0)
+        val steady = com.example.domain.model.AstronomicalAndLifestyle.computePressureAlertHint(0.5)
+        val missing = com.example.domain.model.AstronomicalAndLifestyle.computePressureAlertHint(null)
+
+        assertTrue(drop != null && drop.contains("Queda rápida"))
+        assertTrue(rise != null && rise.contains("Subida rápida"))
+        assertEquals(null, steady)
+        assertEquals(null, missing)
+    }
+
+    @Test
+    fun `air quality optional extended fields default cleanly`() {
+        val aq = com.example.domain.model.AirQualityData(
+            europeanAqi = 28,
+            usAqi = 32,
+            pm25 = 6.5,
+            pm10 = 12.0,
+            ozone = 40.0
+        )
+        assertEquals(null, aq.dust)
+        assertEquals(null, aq.pollenPeakLevel)
+        assertTrue(aq.hourlyAqi.isEmpty())
+        assertTrue(aq.hourlyAqiLabels.isEmpty())
+    }
 }

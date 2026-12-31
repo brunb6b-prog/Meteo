@@ -4,11 +4,11 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.RadarFrame
 import com.example.data.repository.RadarTileRepository
 import com.example.data.repository.RadarTimeline
+import com.example.ui.theme.AtmosSafeMint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -80,7 +80,7 @@ fun RainRadarMapCanvas(
     }
 
     BoxWithConstraints(
-        modifier = modifier.background(Color(0xFF0E1726))
+        modifier = modifier.background(Color(0xFF131922))
     ) {
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
@@ -197,17 +197,17 @@ fun RainRadarMapCanvas(
             if (showCityBeacon && _tick >= 0) {
                 val beacon = Offset(viewCx, viewCy)
                 drawCircle(
-                    color = Color(0xFF4CC9F0).copy(alpha = 0.28f),
+                    color = Color(0xFFBFD4E6).copy(alpha = 0.36f),
                     radius = 14.dp.toPx(),
                     center = beacon
                 )
                 drawCircle(
-                    color = Color(0xFF0A192F),
+                    color = Color(0xFF131922),
                     radius = 6.5.dp.toPx(),
                     center = beacon
                 )
                 drawCircle(
-                    color = Color(0xFF7DD3FF),
+                    color = Color(0xFFFAF7F2),
                     radius = 4.5.dp.toPx(),
                     center = beacon
                 )
@@ -229,82 +229,94 @@ fun AppleRainRadarCard(
     modifier: Modifier = Modifier
 ) {
     val activeFrame = timeline?.frames?.getOrNull(timeline.nowIndex)
-    AppleWeatherCard(
-        palette = palette,
-        contentPadding = PaddingValues(14.dp),
-        reducedMotion = reducedMotion,
-        onClick = onOpenFullRadar,
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenFullRadar)
             .testTag("rain_radar_preview_card")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppleSectionHeader(
-                    icon = Icons.Rounded.Map,
-                    label = "Radar de chuva"
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "RADAR AO VIVO",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = com.example.ui.theme.InterFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = palette.textMuted
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (activeFrame != null) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.4f))
-                    )
-                    Text(
-                        text = if (activeFrame != null) "Ao vivo · ${activeFrame.timeLabel}" else "Abrir mapa",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.78f)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.55f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Text(
+                    text = if (activeFrame != null) "Atualizado às ${activeFrame.timeLabel}" else "Toque para explorar a chuva na região",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = com.example.ui.theme.InterFont),
+                    color = palette.textSecondary
+                )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                RainRadarMapCanvas(
-                    latitude = latitude,
-                    longitude = longitude,
-                    zoom = 6,
-                    timeline = timeline,
-                    activeFrame = activeFrame,
-                    repository = repository,
-                    modifier = Modifier.fillMaxSize()
-                )
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xB8081426))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "$cityName · Toque para animar",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = Color.White.copy(alpha = 0.92f)
-                    )
-                }
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (activeFrame != null) AtmosSafeMint else palette.textMuted.copy(alpha = 0.5f))
+                )
+                Text(
+                    text = if (activeFrame != null) "Abrir" else "Mapa",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = com.example.ui.theme.InterFont,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = palette.accent
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = palette.accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(162.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(0.6.dp, palette.textPrimary.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+        ) {
+            RainRadarMapCanvas(
+                latitude = latitude,
+                longitude = longitude,
+                zoom = 6,
+                timeline = timeline,
+                activeFrame = activeFrame,
+                repository = repository,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xC8131922))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "$cityName · Animar",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = palette.textPrimary
+                )
             }
         }
     }

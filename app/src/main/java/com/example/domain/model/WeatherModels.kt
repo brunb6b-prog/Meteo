@@ -147,7 +147,11 @@ data class AirQualityData(
     val usAqi: Int?,
     val pm25: Double?,
     val pm10: Double?,
-    val ozone: Double?
+    val ozone: Double?,
+    val dust: Double? = null,
+    val pollenPeakLevel: String? = null,
+    val hourlyAqi: List<Int> = emptyList(),
+    val hourlyAqiLabels: List<String> = emptyList()
 ) {
     val primaryAqi: Int?
         get() = europeanAqi ?: usAqi
@@ -243,7 +247,8 @@ data class WeatherSnapshot(
     val yesterdayTempMaxC: Double? = null,
     val minutelyRain: List<MinutelyRainPoint> = emptyList(),
     val confidence: ForecastConfidence? = null,
-    val modelLabel: String? = null
+    val modelLabel: String? = null,
+    val historicalAvgMaxC: Double? = null
 )
 
 @JsonClass(generateAdapter = true)

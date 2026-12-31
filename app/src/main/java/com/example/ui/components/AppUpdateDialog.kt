@@ -61,7 +61,7 @@ fun AppUpdateDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xF511325B))
+                .background(palette.skyTop.copy(alpha = 0.96f))
                 .border(
                     width = 1.dp,
                     color = palette.divider,
@@ -158,7 +158,7 @@ fun AppUpdateDialog(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accent,
-                        contentColor = Color(0xFF08101A)
+                        contentColor = palette.onAccent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

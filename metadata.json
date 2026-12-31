@@ -1,6 +1,6 @@
 {
   "name": "ATMOS",
-  "description": "Previsão meteorológica instantânea em estética Liquid Glass, alertas em dois níveis e modo offline seguro.",
+  "description": "Previsão meteorológica instantânea com céu animado em gradiente, paleta harmônica, radar ao vivo, alertas em dois níveis e modo offline.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

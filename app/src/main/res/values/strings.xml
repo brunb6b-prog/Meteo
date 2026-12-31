@@ -24,4 +24,5 @@
     <string name="widget_hourly_label">ATMOS · Próximas horas</string>
     <string name="widget_hourly_description">Mostra o clima atual e a previsão das próximas 4 horas na tela inicial.</string>
     <string name="preventive_disclaimer">Aviso preventivo local — não substitui comunicados oficiais de emergência.</string>
+    <string name="quick_tile_label">ATMOS · Clima</string>
 </resources>

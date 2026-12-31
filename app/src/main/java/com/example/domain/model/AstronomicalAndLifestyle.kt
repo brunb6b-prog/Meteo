@@ -20,7 +20,9 @@ enum class LifestyleIcon {
     TRAVEL,
     SUN_CARE,
     MOSQUITOES,
-    CLOTHING
+    CLOTHING,
+    LAUNDRY,
+    INDOOR_HUMIDITY
 }
 
 data class LifestyleTip(
@@ -97,7 +99,49 @@ object AstronomicalAndLifestyle {
         val hasStorm = next24.any { WeatherCodeMapper.isThunderstorm(it.weatherCode) }
         val uvPeak = maxOf(cur.uvIndex, today?.uvIndexMax ?: 0.0)
 
+        val next6RainProb = next24.take(6).maxOfOrNull { it.precipitationProbability } ?: 0
+        val dryingScore = when {
+            next6RainProb >= 45 || totalRain >= 2.0 -> 0
+            cur.humidityPercent >= 78 -> 1
+            cur.temperatureC >= 23 && cur.humidityPercent <= 62 && cur.windSpeedKmh >= 8 -> 3
+            cur.temperatureC >= 18 && cur.humidityPercent <= 72 -> 2
+            else -> 1
+        }
+        val dewGap = cur.temperatureC - cur.dewPointC
+        val highIndoorMoisture = cur.humidityPercent >= 76 || dewGap <= 2.5
+        val dryIndoorAir = cur.humidityPercent <= 34
+
         return listOf(
+            LifestyleTip(
+                icon = LifestyleIcon.LAUNDRY,
+                title = when (dryingScore) {
+                    3 -> "Seca rápido"
+                    2 -> "Bom para secar"
+                    1 -> "Secagem lenta"
+                    else -> "Evite varal"
+                },
+                subtitle = when (dryingScore) {
+                    0 -> "Chuva prevista nas próximas horas ($next6RainProb%)"
+                    3 -> "Sol, vento leve e umidade em ${cur.humidityPercent}%"
+                    2 -> "Umidade em ${cur.humidityPercent}% e pouco risco de chuva"
+                    else -> "Ar mais úmido (${cur.humidityPercent}%) — prefira local coberto"
+                },
+                isPositive = dryingScore >= 2
+            ),
+            LifestyleTip(
+                icon = LifestyleIcon.INDOOR_HUMIDITY,
+                title = when {
+                    highIndoorMoisture -> "Risco de umidade"
+                    dryIndoorAir -> "Ar muito seco"
+                    else -> "Conforto interno"
+                },
+                subtitle = when {
+                    highIndoorMoisture -> "Ventile a casa · umidade ${cur.humidityPercent}%"
+                    dryIndoorAir -> "Hidrate-se · umidade ${cur.humidityPercent}%"
+                    else -> "Umidade equilibrada (${cur.humidityPercent}%)"
+                },
+                isPositive = !highIndoorMoisture && !dryIndoorAir
+            ),
             LifestyleTip(
                 icon = LifestyleIcon.CAR_WASH,
                 title = if (maxRainProb < 35 && totalRain < 1.0) "Lavar o carro" else "Adiar lavagem",
@@ -164,6 +208,16 @@ object AstronomicalAndLifestyle {
                 isPositive = true
             )
         )
+    }
+
+    /** Flags rapid barometric pressure swings that often precede fronts or clearing skies. */
+    fun computePressureAlertHint(trendHpa3h: Double?): String? {
+        val d = trendHpa3h ?: return null
+        return when {
+            d <= -2.5 -> "Queda rápida · frente ou chuva próxima"
+            d >= 2.5 -> "Subida rápida · tempo firmando"
+            else -> null
+        }
     }
 
     fun formatMoonScheduleHint(fraction: Float): Pair<String, String> {

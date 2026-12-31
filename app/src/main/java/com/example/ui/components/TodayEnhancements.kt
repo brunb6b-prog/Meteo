@@ -124,7 +124,7 @@ fun YesterdayComparisonPill(
         diffValue >= 1 -> Triple(
             Icons.Rounded.ArrowUpward,
             "$diffValue$unitSuffix mais quente que ontem",
-            Color(0xFFFFB97A)
+            palette.accent
         )
         diffValue <= -1 -> Triple(
             Icons.Rounded.ArrowDownward,
@@ -190,9 +190,9 @@ fun TodaySkeletonLoading(
 
     val brush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.08f),
-            Color.White.copy(alpha = 0.20f),
-            Color.White.copy(alpha = 0.08f)
+            Color(0xFFFAF7F2).copy(alpha = 0.08f),
+            Color(0xFFFAF7F2).copy(alpha = 0.20f),
+            Color(0xFFFAF7F2).copy(alpha = 0.08f)
         ),
         start = Offset(shimmerOffset - 220f, 0f),
         end = Offset(shimmerOffset + 220f, 160f)
@@ -275,8 +275,8 @@ fun DiscreetUpdateBanner(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0B2545).copy(alpha = 0.52f))
-            .border(0.7.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+            .background(palette.skyTop.copy(alpha = 0.72f))
+            .border(0.7.dp, palette.divider, RoundedCornerShape(16.dp))
             .clickable(onClick = onOpenDetails)
             .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
             .testTag("discreet_update_banner"),
@@ -285,14 +285,14 @@ fun DiscreetUpdateBanner(
         Icon(
             imageVector = Icons.Rounded.SystemUpdate,
             contentDescription = null,
-            tint = com.example.ui.theme.AtmosAlertAmber,
+            tint = palette.accent,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = "Nova versão ${info.latestVersion} disponível",
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -300,7 +300,7 @@ fun DiscreetUpdateBanner(
         Text(
             text = "Baixar",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = com.example.ui.theme.AtmosAlertAmber,
+            color = palette.accent,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         IconButton(
@@ -310,7 +310,7 @@ fun DiscreetUpdateBanner(
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Dispensar aviso de atualização",
-                tint = Color.White.copy(alpha = 0.72f),
+                tint = palette.textMuted,
                 modifier = Modifier.size(16.dp)
             )
         }

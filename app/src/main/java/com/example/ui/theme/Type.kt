@@ -18,54 +18,62 @@ val InterFont = FontFamily(
     Font(R.font.inter, FontWeight.Bold)
 )
 
+/** Warm, soft editorial serif used for ATMOS moments, city titles, and the daily human note. */
+val EditorialFont = FontFamily(
+    Font(R.font.fraunces, FontWeight.Light),
+    Font(R.font.fraunces, FontWeight.Normal),
+    Font(R.font.fraunces, FontWeight.Medium),
+    Font(R.font.fraunces, FontWeight.SemiBold)
+)
+
 val AtmosTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = InterFont,
-        fontWeight = FontWeight.Thin,
-        fontSize = 96.sp,
-        lineHeight = 96.sp,
-        letterSpacing = (-4.0).sp
+        fontWeight = FontWeight.ExtraLight,
+        fontSize = 94.sp,
+        lineHeight = 92.sp,
+        letterSpacing = (-3.6).sp
     ),
     displayMedium = TextStyle(
-        fontFamily = InterFont,
+        fontFamily = EditorialFont,
         fontWeight = FontWeight.Normal,
         fontSize = 34.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.6).sp
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = InterFont,
-        fontWeight = FontWeight.Medium,
+        fontFamily = EditorialFont,
+        fontWeight = FontWeight.Normal,
         fontSize = 24.sp,
-        lineHeight = 29.sp,
-        letterSpacing = (-0.4).sp
+        lineHeight = 30.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = InterFont,
         fontWeight = FontWeight.Medium,
         fontSize = 20.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp
+        lineHeight = 25.sp,
+        letterSpacing = (-0.15).sp
     ),
     titleMedium = TextStyle(
         fontFamily = InterFont,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.1).sp
+        letterSpacing = (-0.05).sp
     ),
     bodyLarge = TextStyle(
         fontFamily = InterFont,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 21.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = InterFont,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.sp,
+        lineHeight = 19.sp,
         letterSpacing = 0.sp
     ),
     labelLarge = TextStyle(
@@ -73,20 +81,20 @@ val AtmosTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.sp
+        letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
         fontFamily = InterFont,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 15.sp,
-        letterSpacing = 0.1.sp
+        letterSpacing = 0.15.sp
     ),
     labelSmall = TextStyle(
         fontFamily = InterFont,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 13.sp,
-        letterSpacing = 0.3.sp
+        letterSpacing = 0.4.sp
     )
 )

@@ -97,6 +97,21 @@ object AtmosWidgetUpdater {
         hourlyIds.forEach { updateHourlyWidget(context, manager, it) }
     }
 
+    data class QuickTileSummary(
+        val city: String,
+        val temp: String,
+        val condition: String
+    )
+
+    fun readTileSummary(context: Context): QuickTileSummary {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return QuickTileSummary(
+            city = prefs.getString(KEY_CITY, "ATMOS") ?: "ATMOS",
+            temp = prefs.getString(KEY_TEMP, "--°") ?: "--°",
+            condition = prefs.getString(KEY_CONDITION, "Toque para abrir") ?: "Toque para abrir"
+        )
+    }
+
     private fun launchPendingIntent(context: Context): PendingIntent {
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

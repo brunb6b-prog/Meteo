@@ -3,7 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -28,14 +27,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import com.example.R
+import com.example.domain.model.LightPhase
 import com.example.domain.model.WeatherCategory
 import kotlin.math.PI
 import kotlin.math.cos
@@ -68,14 +62,6 @@ private data class SkyRainDrop(
     val alpha: Float,
     val strokeWidth: Float,
     val depth: Float
-)
-
-private data class GlassDroplet(
-    val xFrac: Float,
-    val yFrac: Float,
-    val radius: Float,
-    val driftSpeed: Float,
-    val phase: Float
 )
 
 private data class SkyStar(
@@ -117,10 +103,9 @@ private class SkyDrawCache {
     var lastHeight: Float = -1f
     var skyBrush: Brush? = null
 
-    var lastTintTop: Color = Color.Unspecified
-    var lastTintBot: Color = Color.Unspecified
-    var lastTintHeight: Float = -1f
-    var tintBrush: Brush? = null
+    var lastCloudColor: Color = Color.Unspecified
+    var lastCloudRadius: Float = -1f
+    var cloudVeilBrush: Brush? = null
 
     var lastCoronaRadius: Float = -1f
     var lastCoronaStrength: Float = -1f
@@ -140,6 +125,11 @@ private class SkyDrawCache {
 
     var lastLegibilityHeight: Float = -1f
     var legibilityScrim: Brush? = null
+
+    var lastHorizonColor: Color = Color.Unspecified
+    var lastHorizonWidth: Float = -1f
+    var lastHorizonHeight: Float = -1f
+    var horizonBloomBrush: Brush? = null
 
     fun getSkyBrush(top: Color, mid: Color, bot: Color, hor: Color, height: Float): Brush {
         val current = skyBrush
@@ -169,24 +159,41 @@ private class SkyDrawCache {
         ).also { skyBrush = it }
     }
 
-    fun getPhotoTintBrush(top: Color, bot: Color, height: Float): Brush {
-        val current = tintBrush
-        if (current != null && top == lastTintTop && bot == lastTintBot && height == lastTintHeight) {
+    fun getCloudVeil(color: Color, radius: Float): Brush {
+        val current = cloudVeilBrush
+        if (current != null && color == lastCloudColor && kotlin.math.abs(radius - lastCloudRadius) < 6f) {
             return current
         }
-        lastTintTop = top
-        lastTintBot = bot
-        lastTintHeight = height
-        return Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to top.copy(alpha = 0.28f),
-                0.38f to Color.Transparent,
-                0.76f to bot.copy(alpha = 0.24f),
-                1.0f to bot.copy(alpha = 0.44f)
+        lastCloudColor = color
+        lastCloudRadius = radius
+        return Brush.radialGradient(
+            colors = listOf(
+                color.copy(alpha = 0.20f),
+                color.copy(alpha = 0.08f),
+                Color.Transparent
             ),
-            startY = 0f,
-            endY = height
-        ).also { tintBrush = it }
+            center = Offset.Zero,
+            radius = radius
+        ).also { cloudVeilBrush = it }
+    }
+
+    fun getHorizonBloom(color: Color, width: Float, height: Float): Brush {
+        val current = horizonBloomBrush
+        if (current != null && color == lastHorizonColor && width == lastHorizonWidth && height == lastHorizonHeight) {
+            return current
+        }
+        lastHorizonColor = color
+        lastHorizonWidth = width
+        lastHorizonHeight = height
+        return Brush.radialGradient(
+            colors = listOf(
+                color.copy(alpha = 0.40f),
+                color.copy(alpha = 0.16f),
+                Color.Transparent
+            ),
+            center = Offset(width * 0.5f, height * 0.44f),
+            radius = width * 0.92f
+        ).also { horizonBloomBrush = it }
     }
 
     fun getSunCorona(radius: Float, rayStrength: Float): Brush {
@@ -233,8 +240,8 @@ private class SkyDrawCache {
         lastMoonRadius = radius
         return Brush.radialGradient(
             colors = listOf(
-                Color(0xFFF2F7FF).copy(alpha = 0.42f),
-                Color(0xFF9AC2F5).copy(alpha = 0.14f),
+                Color(0xFFFFFAF0).copy(alpha = 0.28f),
+                Color(0xFFC9D8EE).copy(alpha = 0.11f),
                 Color.Transparent
             ),
             center = Offset.Zero,
@@ -248,8 +255,8 @@ private class SkyDrawCache {
         lastFlashRadius = radius
         return Brush.radialGradient(
             colors = listOf(
-                Color(0xFFEAF4FF).copy(alpha = 0.56f),
-                Color(0xFFA6CEFF).copy(alpha = 0.24f),
+                Color(0xFFFFF4DC).copy(alpha = 0.42f),
+                Color(0xFFFFD8A3).copy(alpha = 0.18f),
                 Color.Transparent
             ),
             center = Offset.Zero,
@@ -262,7 +269,7 @@ private class SkyDrawCache {
         if (current != null && kotlin.math.abs(radius - lastFogRadius) < 4f) return current
         lastFogRadius = radius
         return Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.26f), Color.Transparent),
+            colors = listOf(Color(0xFFF6F2EA).copy(alpha = 0.24f), Color.Transparent),
             center = Offset.Zero,
             radius = radius
         ).also { fogBrush = it }
@@ -274,10 +281,10 @@ private class SkyDrawCache {
         lastLegibilityHeight = height
         return Brush.verticalGradient(
             colorStops = arrayOf(
-                0.0f to Color(0x36000D1E),
-                0.28f to Color(0x14000F22),
-                0.68f to Color(0x1A001024),
-                1.0f to Color(0x4A000D1E)
+                0.0f to Color(0x26000D1E),
+                0.28f to Color(0x0C000F22),
+                0.68f to Color(0x16001024),
+                1.0f to Color(0x3A000D1E)
             ),
             startY = 0f,
             endY = height
@@ -285,27 +292,13 @@ private class SkyDrawCache {
     }
 }
 
-@DrawableRes
-private fun resolveSkyPhotoRes(category: WeatherCategory, isDay: Boolean): Int {
-    return when {
-        category == WeatherCategory.THUNDERSTORM -> R.drawable.img_sky_storm
-        !isDay -> R.drawable.img_sky_night_clouds
-        category == WeatherCategory.HEAVY_RAIN ||
-            category == WeatherCategory.RAIN ||
-            category == WeatherCategory.DRIZZLE -> R.drawable.img_sky_rain
-        category == WeatherCategory.CLOUDY ||
-            category == WeatherCategory.FOG ||
-            category == WeatherCategory.SNOW -> R.drawable.img_sky_cloudy_day
-        else -> R.drawable.img_sky_clear_day
-    }
-}
-
 /**
- * Photorealistic living sky background combining real high-resolution cloud photography
- * (decoded asynchronously by Coil with GPU breathing drift and tilt parallax) with
- * lightweight, realistic Canvas weather layers: incandescent sun + god-rays, multi-depth
- * slanted rain sheets + splashes + lens droplets, and branching thunderstorm lightning.
+ * Pure procedural atmospheric sky background rendered with smooth multi-stop gradients
+ * and delicate drifting Canvas weather layers: soft cloud veil washes, warm sun aura +
+ * drifting rays, moonlight glow + stars, slanted rain streaks + soft ripples, mist, snow,
+ * and calm pearl-amber storm cloud flashes — zero photographic/raster sky wallpapers.
  */
+
 @Composable
 fun AtmosphericBackground(
     category: WeatherCategory,
@@ -316,6 +309,8 @@ fun AtmosphericBackground(
     tiltState: State<Offset>? = null,
     scrollDimFraction: State<Float>? = null,
     sharedClock: State<Float>? = null,
+    lightPhase: LightPhase = if (isDay) LightPhase.DAY else LightPhase.NIGHT,
+    sunProgress: Float? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -344,49 +339,24 @@ fun AtmosphericBackground(
     val clockState = sharedClock ?: ownClock
 
     val drawCache = remember { SkyDrawCache() }
-    val skyPhotoRes = remember(category, isDay) { resolveSkyPhotoRes(category, isDay) }
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(skyPhotoRes)
-    } else {
-        null
-    }
-    val photoRequest = remember(context, skyPhotoRes) {
-        ImageRequest.Builder(context)
-            .data(skyPhotoRes)
-            .crossfade(700)
-            .build()
-    }
 
     val rainDrops = remember(lowEnd) {
         val r = Random(42)
-        val total = if (lowEnd) 56 else 108
+        val total = if (lowEnd) 50 else 92
         List(total) { idx ->
             val depth = when {
                 idx < total * 0.42 -> 0.52f
-                idx < total * 0.78 -> 0.94f
-                else -> 1.52f
+                idx < total * 0.78 -> 0.92f
+                else -> 1.44f
             }
             SkyRainDrop(
                 xSeed = r.nextFloat(),
                 ySeed = r.nextFloat(),
-                speed = (0.90f + r.nextFloat() * 0.50f) * depth * 13.5f,
-                length = (26f + r.nextFloat() * 44f) * depth,
-                alpha = (0.16f + r.nextFloat() * 0.28f) * depth.coerceAtMost(1.12f),
-                strokeWidth = 0.95f * depth,
+                speed = (0.88f + r.nextFloat() * 0.46f) * depth * 13.0f,
+                length = (24f + r.nextFloat() * 40f) * depth,
+                alpha = (0.12f + r.nextFloat() * 0.22f) * depth.coerceAtMost(1.08f),
+                strokeWidth = 0.88f * depth,
                 depth = depth
-            )
-        }
-    }
-
-    val glassDroplets = remember(lowEnd) {
-        val r = Random(303)
-        List(if (lowEnd) 8 else 14) {
-            GlassDroplet(
-                xFrac = 0.04f + r.nextFloat() * 0.92f,
-                yFrac = 0.05f + r.nextFloat() * 0.85f,
-                radius = 2.6f + r.nextFloat() * 4.8f,
-                driftSpeed = 0.002f + r.nextFloat() * 0.004f,
-                phase = r.nextFloat() * 10f
             )
         }
     }
@@ -475,8 +445,10 @@ fun AtmosphericBackground(
         category == WeatherCategory.HEAVY_RAIN ||
         category == WeatherCategory.THUNDERSTORM
 
+    val hasCloudVeil = category != WeatherCategory.CLEAR
+
     Box(modifier = modifier.fillMaxSize()) {
-        // 0. Instant atmospheric gradient backdrop (prevents blank flash while photo decodes)
+        // 0. Smooth multi-stop atmospheric gradient backdrop
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = drawCache.getSkyBrush(
@@ -489,59 +461,100 @@ fun AtmosphericBackground(
             )
         }
 
-        // 1. Real photorealistic sky & cloud photography with gentle GPU drift + device-tilt parallax
-        AsyncImage(
-            model = photoRequest,
-            contentDescription = null,
-            placeholder = previewPainter,
-            error = previewPainter,
-            contentScale = ContentScale.Crop,
+        // 1. Dynamic atmospheric overlays (soft cloud veils, sun glow, moon aura, rain, storm flash, fog, snow, scrim)
+        Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val t = clockState?.value ?: 0f
-                    val tilt = tiltState?.value ?: Offset.Zero
-                    val breathe = if (animate) 1.11f + 0.025f * sin(t * 0.14f) else 1.06f
-                    scaleX = breathe
-                    scaleY = breathe
-                    val driftX = if (animate) sin(t * 0.11f) * 20f else 0f
-                    val driftY = if (animate) cos(t * 0.08f) * 10f else 0f
-                    translationX = driftX + tilt.x * size.width * 0.032f
-                    translationY = driftY + tilt.y * size.height * 0.020f
+                    // Keep layer isolated so continuous sky animation stays lightweight on the GPU
+                    alpha = 1f
                 }
-        )
-
-        // 2. Dynamic real weather overlays (tint, sun rays, moon, rain, lightning, fog, snow, scrim)
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        ) {
             val t = clockState?.value ?: 0f
             val tilt = tiltState?.value ?: Offset.Zero
             val scrollDim = scrollDimFraction?.value?.coerceIn(0f, 1f) ?: 0f
             val px = tilt.x * size.width * 0.055f
             val py = tilt.y * size.height * 0.032f
 
-            // Subtle atmospheric palette glaze to tie photo & cards together seamlessly
-            drawRect(brush = drawCache.getPhotoTintBrush(topColor.value, botColor.value, size.height))
+            // Subtle breathing ambient depth wash matching the active sky palette
+            val ambientBloomAlpha = when (lightPhase) {
+                LightPhase.DAWN, LightPhase.GOLDEN_HOUR, LightPhase.DUSK -> 0.22f
+                LightPhase.NIGHT -> 0.08f
+                LightPhase.DAY -> 0.14f
+            }
+            if (ambientBloomAlpha > 0f) {
+                drawRect(
+                    brush = drawCache.getHorizonBloom(horizonColor.value, size.width, size.height),
+                    alpha = ambientBloomAlpha * 2.2f
+                )
+            }
 
-            // 2A. Realistic daytime sun disc + glowing corona + crepuscular god-rays + lens bokeh
+            // Ultra-soft procedural cloud veil washes (no photo/raster edges)
+            if (hasCloudVeil) {
+                val veilTone = when {
+                    category == WeatherCategory.THUNDERSTORM -> Color(0xFFB5BFC9)
+                    !isDay -> Color(0xFF9EB4CC)
+                    category == WeatherCategory.RAIN ||
+                        category == WeatherCategory.HEAVY_RAIN ||
+                        category == WeatherCategory.DRIZZLE -> Color(0xFFC2D0D9)
+                    else -> Color(0xFFF2F0EC)
+                }
+                val veilStrength = when (category) {
+                    WeatherCategory.PARTLY_CLOUDY -> 0.55f
+                    WeatherCategory.THUNDERSTORM -> 0.62f
+                    WeatherCategory.CLOUDY, WeatherCategory.FOG -> 0.90f
+                    else -> 0.78f
+                }
+                val veilRadius = size.width * 0.68f
+                val veilBrush = drawCache.getCloudVeil(veilTone, veilRadius)
+                val veilCount = if (category == WeatherCategory.PARTLY_CLOUDY) 2 else 3
+                for (i in 0 until veilCount) {
+                    val baseY = size.height * (0.14f + i * 0.19f)
+                    val sway = if (animate) {
+                        sin(t * (0.14f + i * 0.04f) + i * 1.9f) * size.width * 0.18f
+                    } else {
+                        (i - 1) * size.width * 0.10f
+                    }
+                    val cx = size.width * (0.28f + (i % 2) * 0.44f) + sway + px * (0.35f + i * 0.12f)
+                    translate(left = cx, top = baseY + py * 0.25f) {
+                        drawOval(
+                            brush = veilBrush,
+                            topLeft = Offset(-veilRadius, -size.height * 0.11f),
+                            size = Size(veilRadius * 2f, size.height * 0.22f),
+                            alpha = veilStrength * (if (i == 0) 0.92f else 0.68f)
+                        )
+                    }
+                }
+            }
+
+            // 2A. Soft daytime sun glow + corona + crepuscular rays + subtle motes
             if (isDay && isClearOrPartly) {
-                val sunPos = Offset(size.width * 0.87f - px * 0.7f, size.height * 0.06f - py * 0.6f)
+                val p = (sunProgress ?: 0.65f).coerceIn(0f, 1f)
+                val sunXFrac = if (sunProgress != null) 0.14f + p * 0.72f else 0.87f
+                val sunArcLift = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+                val sunYFrac = if (sunProgress != null) 0.30f - sunArcLift * 0.23f else 0.06f
+                val sunPos = Offset(size.width * sunXFrac - px * 0.7f, size.height * sunYFrac - py * 0.6f)
                 val pulse = if (animate) 1f + 0.035f * sin(t * 0.42f) else 1f
-                val rayStrength = if (category == WeatherCategory.CLEAR) 1f else 0.58f
-                val coronaR = size.width * 0.85f * pulse
-                val coronaBrush = drawCache.getSunCorona(size.width * 0.85f, rayStrength)
+                val rayStrength = when {
+                    lightPhase == LightPhase.GOLDEN_HOUR || lightPhase == LightPhase.DAWN -> 0.56f
+                    category == WeatherCategory.CLEAR -> 0.64f
+                    else -> 0.38f
+                }
+                val coronaR = size.width * 0.80f * pulse
+                val coronaBrush = drawCache.getSunCorona(size.width * 0.80f, rayStrength)
 
                 translate(left = sunPos.x, top = sunPos.y) {
                     drawCircle(brush = coronaBrush, radius = coronaR, center = Offset.Zero)
-                    val coreR = size.width * 0.16f * pulse
+                    val coreR = size.width * 0.13f * pulse
                     drawCircle(
-                        brush = drawCache.getSunCore(size.width * 0.16f),
+                        brush = drawCache.getSunCore(size.width * 0.13f),
                         radius = coreR,
                         center = Offset.Zero,
-                        alpha = rayStrength
+                        alpha = rayStrength * 0.85f
                     )
                 }
 
-                // Soft drifting god-rays
+                // Soft drifting sun rays
                 val rayPath = drawCache.reusablePath
                 val rayColor = Color(0xFFFFF8E2)
                 for (ray in godRays) {
@@ -562,11 +575,11 @@ fun AtmosphericBackground(
                     rayPath.close()
                     drawPath(
                         path = rayPath,
-                        color = rayColor.copy(alpha = ray.alpha * rayStrength * 0.88f)
+                        color = rayColor.copy(alpha = ray.alpha * rayStrength * 0.68f)
                     )
                 }
 
-                // Subtle optical lens bokeh
+                // Ultra-soft painterly light motes (avoiding harsh camera lens flare)
                 val axisX = size.width * 0.5f - sunPos.x
                 val axisY = size.height * 0.45f - sunPos.y
                 for (idx in bokehSpecs.indices) {
@@ -575,26 +588,31 @@ fun AtmosphericBackground(
                     val cy = sunPos.y + axisY * mult + py * (idx + 1) * 0.35f
                     val r = rDp.dp.toPx()
                     drawCircle(
-                        color = Color(0xFFAAD8FF).copy(alpha = 0.030f * rayStrength),
+                        color = Color(0xFFFFF6DC).copy(alpha = 0.022f * rayStrength),
                         radius = r,
-                        center = Offset(cx, cy)
-                    )
-                    drawCircle(
-                        color = Color(0xFFFFF4CC).copy(alpha = 0.056f * rayStrength),
-                        radius = r * 0.56f,
                         center = Offset(cx, cy)
                     )
                 }
             }
 
-            // 2B. Nighttime lunar halo, delicate twinkling stars & occasional shooting star
+            // 2B. Nighttime lunar pulse (aligned with the painted upper-right moonlight aura), stars & meteor
             if (!isDay && isClearOrPartly) {
-                val moonCenter = Offset(size.width * 0.22f - px * 0.4f, size.height * 0.11f - py * 0.35f)
+                val moonCenter = Offset(size.width * 0.72f - px * 0.4f, size.height * 0.22f - py * 0.35f)
                 val moonPulse = if (animate) 1f + 0.03f * sin(t * 0.35f) else 1f
                 translate(left = moonCenter.x, top = moonCenter.y) {
                     drawCircle(
-                        brush = drawCache.getMoonHalo(size.width * 0.40f),
-                        radius = size.width * 0.40f * moonPulse,
+                        brush = drawCache.getMoonHalo(size.width * 0.36f),
+                        radius = size.width * 0.36f * moonPulse,
+                        center = Offset.Zero
+                    )
+                    drawCircle(
+                        color = Color(0xFFF3F6FA).copy(alpha = 0.22f),
+                        radius = size.width * 0.088f,
+                        center = Offset.Zero
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFFAF0).copy(alpha = 0.62f),
+                        radius = size.width * 0.062f,
                         center = Offset.Zero
                     )
                 }
@@ -670,16 +688,16 @@ fun AtmosphericBackground(
                 }
             }
 
-            // 2D. Multi-depth wind-angled realistic rain sheets + splashes + lens droplets
+            // 2D. Delicate multi-depth wind-angled rain streaks + subtle ripples
             if (isRaining) {
                 val count = when (category) {
-                    WeatherCategory.DRIZZLE -> (rainDrops.size * 0.42f).toInt().coerceAtLeast(22)
-                    WeatherCategory.RAIN -> (rainDrops.size * 0.78f).toInt().coerceAtLeast(36)
+                    WeatherCategory.DRIZZLE -> (rainDrops.size * 0.42f).toInt().coerceAtLeast(20)
+                    WeatherCategory.RAIN -> (rainDrops.size * 0.78f).toInt().coerceAtLeast(34)
                     else -> rainDrops.size
                 }
                 val slantRatio = ((windSpeedKmh / 115.0).toFloat()).coerceIn(0.08f, 0.36f)
-                val rainColor = Color(0xFFEAF6FF)
-                val splashColor = Color(0xFFDFF2FF)
+                val rainColor = Color(0xFFF0F4F7)
+                val splashColor = Color(0xFFE6EDF2)
                 for (idx in 0 until count) {
                     val drop = rainDrops[idx]
                     val travel = (drop.ySeed + (t * drop.speed * 0.086f)) % 1.14f
@@ -688,16 +706,16 @@ fun AtmosphericBackground(
                     val dx = drop.length * slantRatio * 0.94f
                     val midX = x + dx * 0.46f
                     val midY = y + drop.length * 0.46f
-                    // Tapered streak: soft tail -> crisp bright head
+                    // Tapered streak: soft tail -> delicate bright head
                     drawLine(
-                        color = rainColor.copy(alpha = drop.alpha * 0.30f),
+                        color = rainColor.copy(alpha = drop.alpha * 0.28f),
                         start = Offset(x, y),
                         end = Offset(midX, midY),
-                        strokeWidth = drop.strokeWidth * 0.72f,
+                        strokeWidth = drop.strokeWidth * 0.70f,
                         cap = StrokeCap.Round
                     )
                     drawLine(
-                        color = rainColor.copy(alpha = drop.alpha),
+                        color = rainColor.copy(alpha = drop.alpha * 0.92f),
                         start = Offset(midX, midY),
                         end = Offset(x + dx, y + drop.length),
                         strokeWidth = drop.strokeWidth,
@@ -708,33 +726,16 @@ fun AtmosphericBackground(
                         val sp = (travel - 0.91f) / 0.08f
                         val sr = 4f + sp * 16f
                         drawOval(
-                            color = splashColor.copy(alpha = (1f - sp) * 0.36f),
+                            color = splashColor.copy(alpha = (1f - sp) * 0.28f),
                             topLeft = Offset(x + dx - sr, size.height * 0.90f - sr * 0.25f),
                             size = Size(sr * 2f, sr * 0.5f),
-                            style = Stroke(width = 1.3f)
+                            style = Stroke(width = 1.2f)
                         )
                     }
                 }
-
-                // Subtle droplets clinging to lens glass
-                for (drop in glassDroplets) {
-                    val y = ((drop.yFrac + (if (animate) t * drop.driftSpeed else 0f)) % 1.0f) * size.height
-                    val wobble = if (animate) sin(t * 0.9f + drop.phase) * 2.5f else 0f
-                    val x = drop.xFrac * size.width + wobble + px * 0.18f
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.10f),
-                        radius = drop.radius,
-                        center = Offset(x, y)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.38f),
-                        radius = drop.radius * 0.35f,
-                        center = Offset(x - drop.radius * 0.26f, y - drop.radius * 0.26f)
-                    )
-                }
             }
 
-            // 2E. Realistic multi-branched lightning bolts illuminating the real storm clouds
+            // 2E. Soft warm pearl-amber cloud flashes harmonizing with the painted storm rims
             if (animate && category == WeatherCategory.THUNDERSTORM) {
                 val cycle = t % 8.4f
                 val isStrikeA = cycle in 0.0f..0.28f
@@ -744,7 +745,7 @@ fun AtmosphericBackground(
                     val intensity = when {
                         localT < 0.20f -> 1f - localT * 1.2f
                         localT < 0.38f -> 0.16f
-                        localT < 0.68f -> 0.95f * (1f - (localT - 0.38f) / 0.30f)
+                        localT < 0.68f -> 0.90f * (1f - (localT - 0.38f) / 0.30f)
                         else -> 0f
                     }.coerceIn(0f, 1f)
 
@@ -753,14 +754,14 @@ fun AtmosphericBackground(
                         else Offset(size.width * 0.29f, size.height * 0.14f)
                         val flashR = size.width * 0.96f
                         val flashBrush = drawCache.getFlashBrush(flashR)
-                        // Sheet illumination lighting up the entire storm sky subtly
-                        drawRect(color = Color(0xFFCCE4FF).copy(alpha = intensity * 0.18f))
+                        // Subtle warm pearl-amber cloud sheet illumination
+                        drawRect(color = Color(0xFFFFE5B8).copy(alpha = intensity * 0.12f))
                         translate(left = flashOrigin.x, top = flashOrigin.y) {
                             drawCircle(
                                 brush = flashBrush,
                                 radius = flashR,
                                 center = Offset.Zero,
-                                alpha = intensity
+                                alpha = intensity * 0.85f
                             )
                         }
 
@@ -774,32 +775,32 @@ fun AtmosphericBackground(
                                 if (i == 0) boltPath.moveTo(ox, oy) else boltPath.lineTo(ox, oy)
                             }
                             val isMain = branchIdx == 0
-                            // Outer electric blue-violet plasma halo
+                            // Soft pearl-amber outer glow
                             drawPath(
                                 path = boltPath,
-                                color = Color(0xFF8EC5FF).copy(alpha = intensity * if (isMain) 0.42f else 0.28f),
+                                color = Color(0xFFFFDFB0).copy(alpha = intensity * if (isMain) 0.30f else 0.18f),
                                 style = Stroke(
-                                    width = if (isMain) 16f else 8f,
+                                    width = if (isMain) 14f else 7f,
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )
                             )
-                            // Mid electric glow
+                            // Warm ivory mid glow
                             drawPath(
                                 path = boltPath,
-                                color = Color(0xFFCDE7FF).copy(alpha = intensity * 0.72f),
+                                color = Color(0xFFFFF0D4).copy(alpha = intensity * 0.58f),
                                 style = Stroke(
-                                    width = if (isMain) 6.5f else 3.2f,
+                                    width = if (isMain) 5.5f else 2.8f,
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )
                             )
-                            // Blazing white hot core
+                            // Calm warm-white core
                             drawPath(
                                 path = boltPath,
-                                color = Color.White.copy(alpha = intensity * 0.98f),
+                                color = Color(0xFFFFFAF0).copy(alpha = intensity * 0.88f),
                                 style = Stroke(
-                                    width = if (isMain) 2.6f else 1.4f,
+                                    width = if (isMain) 2.2f else 1.2f,
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )
@@ -828,10 +829,10 @@ fun AtmosphericBackground(
                 }
             }
 
-            // 3. Crisp legibility scrim + scroll-reactive depth darkening
+            // 3. Soft legibility scrim + scroll depth darkening (no film grain so painted skies stay silky)
             drawRect(brush = drawCache.getLegibilityScrim(size.height))
             if (scrollDim > 0.01f) {
-                drawRect(color = Color(0xFF041122).copy(alpha = scrollDim * 0.26f))
+                drawRect(color = Color(0xFF12161B).copy(alpha = scrollDim * 0.26f))
             }
         }
     }

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.RadarTileRepository
 import com.example.data.repository.RadarTimeline
 import com.example.ui.components.RainRadarMapCanvas
+import com.example.ui.theme.EditorialFont
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -105,7 +106,7 @@ fun RadarScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0A1320))
+            .background(Color(0xFF11161E))
     ) {
         // Interactive full-screen radar map canvas with smooth pan + pinch-to-zoom
         RainRadarMapCanvas(
@@ -144,8 +145,8 @@ fun RadarScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xD2091628))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
+                    .background(Color(0xD8141A23))
+                    .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.20f), RoundedCornerShape(16.dp))
                     .padding(end = 14.dp)
             ) {
                 IconButton(
@@ -155,19 +156,23 @@ fun RadarScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Voltar",
-                        tint = Color.White
+                        tint = Color(0xFFFAF7F2)
                     )
                 }
                 Column {
                     Text(
                         text = "Radar de Chuva",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = EditorialFont,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 18.sp
+                        ),
+                        color = Color(0xFFFAF7F2)
                     )
                     Text(
                         text = "$cityName · Zoom ${zoom}x",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = Color.White.copy(alpha = 0.74f)
+                        color = Color(0xFFFAF7F2).copy(alpha = 0.72f)
                     )
                 }
             }
@@ -179,13 +184,13 @@ fun RadarScreen(
                 },
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0xD2091628))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                    .background(Color(0xD8141A23))
+                    .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.20f), CircleShape)
                     .testTag("radar_refresh_button")
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = Color(0xFFFAF7F2),
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(18.dp)
                     )
@@ -193,7 +198,7 @@ fun RadarScreen(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Atualizar radar",
-                        tint = Color.White
+                        tint = Color(0xFFFAF7F2)
                     )
                 }
             }
@@ -214,7 +219,7 @@ fun RadarScreen(
                 description = "Aproximar mapa",
                 testTag = "radar_zoom_in"
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFFFAF7F2))
             }
             RadarFloatControlButton(
                 onClick = {
@@ -224,7 +229,7 @@ fun RadarScreen(
                 description = "Afastar mapa",
                 testTag = "radar_zoom_out"
             ) {
-                Icon(Icons.Rounded.Remove, contentDescription = null, tint = Color.White)
+                Icon(Icons.Rounded.Remove, contentDescription = null, tint = Color(0xFFFAF7F2))
             }
             RadarFloatControlButton(
                 onClick = {
@@ -235,7 +240,7 @@ fun RadarScreen(
                 description = "Centralizar na cidade",
                 testTag = "radar_recenter"
             ) {
-                Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = Color(0xFF7DD3FF))
+                Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = Color(0xFFBFD4E6))
             }
         }
 
@@ -247,8 +252,8 @@ fun RadarScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 14.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xDC081426))
-                .border(0.7.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(22.dp))
+                .background(Color(0xE0141A23))
+                .border(0.7.dp, Color(0xFFFAF7F2).copy(alpha = 0.22f), RoundedCornerShape(22.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(
@@ -263,13 +268,13 @@ fun RadarScreen(
                     },
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(Color(0xFFFAF7F2).copy(alpha = 0.14f))
                         .testTag("radar_play_pause_button")
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (isPlaying) "Pausar animação" else "Reproduzir animação",
-                        tint = Color.White
+                        tint = Color(0xFFFAF7F2)
                     )
                 }
 
@@ -290,7 +295,7 @@ fun RadarScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = Color.White
+                            color = Color(0xFFFAF7F2)
                         )
 
                         Row(
@@ -314,8 +319,8 @@ fun RadarScreen(
                                         modifier = Modifier
                                             .heightIn(min = 26.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0x387DD3FF))
-                                            .border(0.6.dp, Color(0x887DD3FF), CircleShape)
+                                            .background(Color(0x33BFD4E6))
+                                            .border(0.6.dp, Color(0x88BFD4E6), CircleShape)
                                             .padding(horizontal = 10.dp, vertical = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -325,7 +330,7 @@ fun RadarScreen(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 10.sp
                                             ),
-                                            color = Color(0xFFB5E8FF)
+                                            color = Color(0xFFE6EEF5)
                                         )
                                     }
                                 }
@@ -334,7 +339,7 @@ fun RadarScreen(
                                 Text(
                                     text = "${safeIndex + 1}/${frames.size}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = Color.White.copy(alpha = 0.62f)
+                                    color = Color(0xFFFAF7F2).copy(alpha = 0.62f)
                                 )
                             }
                         }
@@ -350,9 +355,9 @@ fun RadarScreen(
                             valueRange = 0f..frames.lastIndex.toFloat(),
                             steps = (frames.size - 2).coerceAtLeast(0),
                             colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF7DD3FF),
-                                activeTrackColor = Color(0xFF7DD3FF),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                                thumbColor = Color(0xFFBFD4E6),
+                                activeTrackColor = Color(0xFFBFD4E6),
+                                inactiveTrackColor = Color(0xFFFAF7F2).copy(alpha = 0.22f)
                             ),
                             modifier = Modifier.height(28.dp)
                         )
@@ -362,7 +367,7 @@ fun RadarScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Clean precipitation intensity legend
+            // Mineral precipitation intensity legend
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -371,7 +376,7 @@ fun RadarScreen(
                 Text(
                     text = "Leve",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White.copy(alpha = 0.72f)
+                    color = Color(0xFFFAF7F2).copy(alpha = 0.72f)
                 )
                 Box(
                     modifier = Modifier
@@ -381,11 +386,11 @@ fun RadarScreen(
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
-                                    Color(0xFF38BDF8),
-                                    Color(0xFF22C55E),
-                                    Color(0xFFFACC15),
-                                    Color(0xFFF97316),
-                                    Color(0xFFEF4444)
+                                    Color(0xFFBBD4E6),
+                                    Color(0xFFA8C4C9),
+                                    Color(0xFFD4CFC2),
+                                    Color(0xFFCFAEA7),
+                                    Color(0xFFC99D99)
                                 )
                             )
                         )
@@ -393,7 +398,7 @@ fun RadarScreen(
                 Text(
                     text = "Intensa",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White.copy(alpha = 0.72f)
+                    color = Color(0xFFFAF7F2).copy(alpha = 0.72f)
                 )
             }
 
@@ -402,7 +407,7 @@ fun RadarScreen(
             Text(
                 text = "Mapa: Esri · Radar: RainViewer",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = Color.White.copy(alpha = 0.45f),
+                color = Color(0xFFFAF7F2).copy(alpha = 0.48f),
                 modifier = Modifier.align(Alignment.End)
             )
         }
@@ -419,8 +424,8 @@ private fun RadarFloatControlButton(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = Color(0xDC091628),
-        border = androidx.compose.foundation.BorderStroke(0.6.dp, Color.White.copy(alpha = 0.26f)),
+        color = Color(0xE0141A23),
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.22f)),
         modifier = Modifier
             .size(48.dp)
             .semantics { contentDescription = description }

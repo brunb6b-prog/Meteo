@@ -83,6 +83,7 @@ import com.example.ui.SearchUiState
 import com.example.ui.components.AtmospherePalettes
 import com.example.ui.components.AtmosphericPalette
 import com.example.ui.components.WeatherGlyph
+import com.example.ui.theme.EditorialFont
 import com.example.ui.theme.InterFont
 
 @Composable
@@ -118,9 +119,9 @@ fun CitiesScreen(
     val backdropBrush = remember {
         Brush.verticalGradient(
             listOf(
-                Color(0xEB040A16),
-                Color(0xF2071122),
-                Color(0xF5050B16)
+                Color(0xF00D141D),
+                Color(0xF4121B26),
+                Color(0xF60E151E)
             )
         )
     }
@@ -137,7 +138,7 @@ fun CitiesScreen(
                 .widthIn(max = 680.dp)
                 .padding(horizontal = 16.dp)
         ) {
-            // Top Apple Weather "Tempo" header
+            // Top signature editorial "Lugares" header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -157,19 +158,19 @@ fun CitiesScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.cd_back),
-                                tint = Color.White,
+                                tint = Color(0xFFFAF7F2),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
                     }
                     Text(
-                        text = "Tempo",
+                        text = "Lugares",
                         style = TextStyle(
-                            fontFamily = InterFont,
-                            fontWeight = FontWeight.Bold,
+                            fontFamily = EditorialFont,
+                            fontWeight = FontWeight.Normal,
                             fontSize = 34.sp,
-                            letterSpacing = (-0.8).sp,
-                            color = Color.White
+                            letterSpacing = (-0.4).sp,
+                            color = Color(0xFFFAF7F2)
                         ),
                         maxLines = 1
                     )
@@ -184,14 +185,14 @@ fun CitiesScreen(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                                .background(Color(0xFFFAF7F2).copy(alpha = 0.14f))
+                                .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.22f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = stringResource(R.string.cd_settings),
-                                tint = Color.White,
+                                tint = Color(0xFFFAF7F2),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -235,12 +236,12 @@ fun CitiesScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.sp,
                                     letterSpacing = 0.8.sp,
-                                    color = Color.White.copy(alpha = 0.58f)
+                                    color = Color(0xFFFAF7F2).copy(alpha = 0.58f)
                                 )
                             )
                             if (searchState.isSearching) {
                                 CircularProgressIndicator(
-                                    color = Color.White.copy(alpha = 0.72f),
+                                    color = Color(0xFFFAF7F2).copy(alpha = 0.72f),
                                     strokeWidth = 1.6.dp,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -254,13 +255,13 @@ fun CitiesScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .background(Color(0xFFFAF7F2).copy(alpha = 0.08f))
                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                             ) {
                                 Text(
                                     text = "Buscando \"$trimmedQuery\"…",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.78f)
+                                    color = Color(0xFFFAF7F2).copy(alpha = 0.78f)
                                 )
                             }
                         }
@@ -270,13 +271,13 @@ fun CitiesScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .background(Color(0xFFFAF7F2).copy(alpha = 0.08f))
                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                             ) {
                                 Text(
                                     text = searchState.errorMessage,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.78f)
+                                    color = Color(0xFFFAF7F2).copy(alpha = 0.78f)
                                 )
                             }
                         }
@@ -291,11 +292,11 @@ fun CitiesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                                .background(Color(0xFFFAF7F2).copy(alpha = 0.10f))
+                                .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.18f), RoundedCornerShape(16.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = Color.White.copy(alpha = 0.2f))
+                                    indication = ripple(color = Color(0xFFFAF7F2).copy(alpha = 0.18f))
                                 ) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     focusManager.clearFocus()
@@ -310,10 +311,10 @@ fun CitiesScreen(
                                 Text(
                                     text = city.name,
                                     style = TextStyle(
-                                        fontFamily = InterFont,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 17.sp,
-                                        color = Color.White
+                                        fontFamily = EditorialFont,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 18.sp,
+                                        color = Color(0xFFFAF7F2)
                                     ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -324,7 +325,7 @@ fun CitiesScreen(
                                         fontFamily = InterFont,
                                         fontWeight = FontWeight.Normal,
                                         fontSize = 13.sp,
-                                        color = Color.White.copy(alpha = 0.74f)
+                                        color = Color(0xFFFAF7F2).copy(alpha = 0.72f)
                                     ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -336,22 +337,22 @@ fun CitiesScreen(
                                     .size(30.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSaved) Color(0x337DD3FF)
-                                        else Color.White.copy(alpha = 0.16f)
+                                        if (isSaved) palette.accent.copy(alpha = 0.24f)
+                                        else Color(0xFFFAF7F2).copy(alpha = 0.14f)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (isSaved) Icons.Rounded.Check else Icons.Rounded.Add,
                                     contentDescription = if (isSaved) "Cidade já salva" else "Adicionar cidade",
-                                    tint = if (isSaved) Color(0xFF8FD4FF) else Color.White,
+                                    tint = if (isSaved) palette.accent else Color(0xFFFAF7F2),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 } else {
-                    // Stacked Apple Weather living-sky city cards
+                    // Stacked living-sky city cards
                     itemsIndexed(
                         savedCities,
                         key = { index, summary -> "saved_${summary.location.id}_$index" }
@@ -379,12 +380,12 @@ fun CitiesScreen(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                            .background(Color(0xFFFAF7F2).copy(alpha = 0.08f))
+                            .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.16f), RoundedCornerShape(16.dp))
                             .clickable(
                                 enabled = !isLocating,
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White.copy(alpha = 0.18f))
+                                indication = ripple(color = Color(0xFFFAF7F2).copy(alpha = 0.18f))
                             ) { onUseDeviceLocation() }
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .testTag("use_gps_location_button"),
@@ -400,7 +401,7 @@ fun CitiesScreen(
                         ) {
                             if (isLocating) {
                                 CircularProgressIndicator(
-                                    color = Color.White,
+                                    color = Color(0xFFFAF7F2),
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -408,7 +409,7 @@ fun CitiesScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.MyLocation,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = Color(0xFFFAF7F2),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -420,7 +421,7 @@ fun CitiesScreen(
                                     fontFamily = InterFont,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
-                                    color = Color.White
+                                    color = Color(0xFFFAF7F2)
                                 )
                             )
                             Text(
@@ -429,7 +430,7 @@ fun CitiesScreen(
                                     fontFamily = InterFont,
                                     fontWeight = FontWeight.Normal,
                                     fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.66f)
+                                    color = Color(0xFFFAF7F2).copy(alpha = 0.66f)
                                 )
                             )
                         }
@@ -447,7 +448,7 @@ fun CitiesScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 11.sp,
                                 letterSpacing = 0.8.sp,
-                                color = Color.White.copy(alpha = 0.56f)
+                                color = Color(0xFFFAF7F2).copy(alpha = 0.56f)
                             ),
                             modifier = Modifier.padding(top = 8.dp, start = 4.dp)
                         )
@@ -463,11 +464,11 @@ fun CitiesScreen(
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.10f))
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                        .background(Color(0xFFFAF7F2).copy(alpha = 0.10f))
+                                        .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.18f), CircleShape)
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
-                                            indication = ripple(color = Color.White.copy(alpha = 0.2f))
+                                            indication = ripple(color = Color(0xFFFAF7F2).copy(alpha = 0.18f))
                                         ) { onSelectLocation(city) }
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                         .testTag("suggest_city_${city.id}"),
@@ -479,7 +480,7 @@ fun CitiesScreen(
                                             fontFamily = InterFont,
                                             fontWeight = FontWeight.Medium,
                                             fontSize = 13.sp,
-                                            color = Color.White
+                                            color = Color(0xFFFAF7F2)
                                         ),
                                         maxLines = 1
                                     )
@@ -511,7 +512,8 @@ private fun AppleSearchBar(
             .fillMaxWidth()
             .height(44.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.12f))
+            .background(Color(0xFFFAF7F2).copy(alpha = 0.11f))
+            .border(0.6.dp, Color(0xFFFAF7F2).copy(alpha = 0.16f), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -519,7 +521,7 @@ private fun AppleSearchBar(
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = stringResource(R.string.cd_search_city),
-            tint = Color.White.copy(alpha = 0.58f),
+            tint = Color(0xFFFAF7F2).copy(alpha = 0.58f),
             modifier = Modifier.size(19.dp)
         )
         Box(
@@ -533,7 +535,7 @@ private fun AppleSearchBar(
                         fontFamily = InterFont,
                         fontWeight = FontWeight.Normal,
                         fontSize = 16.sp,
-                        color = Color.White.copy(alpha = 0.54f)
+                        color = Color(0xFFFAF7F2).copy(alpha = 0.54f)
                     ),
                     maxLines = 1
                 )
@@ -546,9 +548,9 @@ private fun AppleSearchBar(
                     fontFamily = InterFont,
                     fontWeight = FontWeight.Normal,
                     fontSize = 16.sp,
-                    color = Color.White
+                    color = Color(0xFFFAF7F2)
                 ),
-                cursorBrush = SolidColor(Color.White),
+                cursorBrush = SolidColor(Color(0xFFFAF7F2)),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearchDone() }),
                 modifier = Modifier
@@ -558,7 +560,7 @@ private fun AppleSearchBar(
         }
         if (isSearching) {
             CircularProgressIndicator(
-                color = Color.White,
+                color = Color(0xFFFAF7F2),
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(16.dp)
             )
@@ -571,13 +573,13 @@ private fun AppleSearchBar(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.28f)),
+                        .background(Color(0xFFFAF7F2).copy(alpha = 0.28f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.cd_clear_search),
-                        tint = Color.White,
+                        tint = Color(0xFFFAF7F2),
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -630,13 +632,13 @@ private fun LivingSkyCityCard(
             .clip(shape)
             .background(cardBgBrush)
             .border(
-                width = if (isSelected) 1.dp else 0.5.dp,
-                color = if (isSelected) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+                width = if (isSelected) 1.dp else 0.6.dp,
+                color = if (isSelected) Color(0xFFFAF7F2).copy(alpha = 0.52f) else Color(0xFFFAF7F2).copy(alpha = 0.18f),
                 shape = shape
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = Color.White.copy(alpha = 0.20f)),
+                indication = ripple(color = Color(0xFFFAF7F2).copy(alpha = 0.18f)),
                 onClick = onSelect
             )
             .testTag("saved_city_${summary.location.id}")
@@ -649,12 +651,12 @@ private fun LivingSkyCityCard(
                     val isSunny = category == WeatherCategory.CLEAR || category == WeatherCategory.PARTLY_CLOUDY
                     val sunBrush = if (isSunny && summary.isDay) {
                         Brush.radialGradient(
-                            colors = listOf(Color(0x55FFF2B2), Color.Transparent),
+                            colors = listOf(Color(0x55F3D8A8), Color.Transparent),
                             center = Offset(size.width * 0.88f, size.height * 0.15f),
                             radius = size.height * 1.1f
                         )
                     } else null
-                    val streakColor = Color.White.copy(alpha = 0.14f)
+                    val streakColor = Color(0xFFFAF7F2).copy(alpha = 0.14f)
                     onDrawBehind {
                         if (sunBrush != null) {
                             drawCircle(
@@ -663,10 +665,10 @@ private fun LivingSkyCityCard(
                                 radius = size.height * 1.1f
                             )
                         } else if (!summary.isDay) {
-                            drawCircle(Color.White.copy(alpha = 0.45f), 2.2f, Offset(size.width * 0.62f, size.height * 0.22f))
-                            drawCircle(Color.White.copy(alpha = 0.32f), 1.6f, Offset(size.width * 0.72f, size.height * 0.42f))
-                            drawCircle(Color.White.copy(alpha = 0.4f), 2f, Offset(size.width * 0.54f, size.height * 0.64f))
-                            drawCircle(Color.White.copy(alpha = 0.28f), 1.5f, Offset(size.width * 0.84f, size.height * 0.75f))
+                            drawCircle(Color(0xFFFAF7F2).copy(alpha = 0.42f), 2.2f, Offset(size.width * 0.62f, size.height * 0.22f))
+                            drawCircle(Color(0xFFFAF7F2).copy(alpha = 0.30f), 1.6f, Offset(size.width * 0.72f, size.height * 0.42f))
+                            drawCircle(Color(0xFFFAF7F2).copy(alpha = 0.38f), 2f, Offset(size.width * 0.54f, size.height * 0.64f))
+                            drawCircle(Color(0xFFFAF7F2).copy(alpha = 0.26f), 1.5f, Offset(size.width * 0.84f, size.height * 0.75f))
                         } else if (category == WeatherCategory.RAIN || category == WeatherCategory.HEAVY_RAIN || category == WeatherCategory.THUNDERSTORM || category == WeatherCategory.DRIZZLE) {
                             for (i in 0..9) {
                                 val x = size.width * (0.48f + i * 0.055f)
@@ -675,12 +677,12 @@ private fun LivingSkyCityCard(
                             }
                         } else {
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.10f),
+                                color = Color(0xFFFAF7F2).copy(alpha = 0.10f),
                                 radius = size.height * 0.85f,
                                 center = Offset(size.width * 0.75f, size.height * 0.95f)
                             )
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.08f),
+                                color = Color(0xFFFAF7F2).copy(alpha = 0.08f),
                                 radius = size.height * 0.65f,
                                 center = Offset(size.width * 0.90f, size.height * 0.55f)
                             )
@@ -718,11 +720,11 @@ private fun LivingSkyCityCard(
                         Text(
                             text = summary.location.name,
                             style = TextStyle(
-                                fontFamily = InterFont,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 21.sp,
-                                letterSpacing = (-0.3).sp,
-                                color = Color.White,
+                                fontFamily = EditorialFont,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 22.sp,
+                                letterSpacing = (-0.2).sp,
+                                color = Color(0xFFFAF7F2),
                                 shadow = textShadow
                             ),
                             maxLines = 1,
@@ -733,7 +735,7 @@ private fun LivingSkyCityCard(
                             Icon(
                                 imageVector = Icons.Rounded.NearMe,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = Color(0xFFFAF7F2),
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -754,7 +756,7 @@ private fun LivingSkyCityCard(
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
                             fontFeatureSettings = "tnum",
-                            color = Color.White.copy(alpha = 0.86f),
+                            color = Color(0xFFFAF7F2).copy(alpha = 0.84f),
                             shadow = textShadow
                         ),
                         maxLines = 1,
@@ -776,7 +778,7 @@ private fun LivingSkyCityCard(
                             fontFamily = InterFont,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.90f),
+                            color = Color(0xFFFAF7F2).copy(alpha = 0.90f),
                             shadow = textShadow
                         ),
                         maxLines = 1,
@@ -790,7 +792,7 @@ private fun LivingSkyCityCard(
                             Icon(
                                 imageVector = Icons.Rounded.WaterDrop,
                                 contentDescription = null,
-                                tint = Color(0xFF8FD4FF),
+                                tint = cardPalette.accent,
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
@@ -799,7 +801,8 @@ private fun LivingSkyCityCard(
                                     fontFamily = InterFont,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp,
-                                    color = Color(0xFFB5E4FF)
+                                    fontFeatureSettings = "tnum",
+                                    color = cardPalette.accent
                                 )
                             )
                         }
@@ -821,8 +824,9 @@ private fun LivingSkyCityCard(
                         fontFamily = InterFont,
                         fontWeight = FontWeight.Light,
                         fontSize = 46.sp,
+                        fontFeatureSettings = "tnum",
                         letterSpacing = (-2).sp,
-                        color = Color.White,
+                        color = Color(0xFFFAF7F2),
                         shadow = textShadow
                     ),
                     modifier = Modifier.padding(end = if (canDelete) 10.dp else 0.dp)
@@ -840,7 +844,7 @@ private fun LivingSkyCityCard(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp,
                                 fontFeatureSettings = "tnum",
-                                color = Color.White.copy(alpha = 0.88f),
+                                color = Color(0xFFFAF7F2).copy(alpha = 0.86f),
                                 shadow = textShadow
                             ),
                             maxLines = 1,
@@ -851,7 +855,7 @@ private fun LivingSkyCityCard(
                         WeatherGlyph(
                             weatherCode = summary.weatherCode,
                             isDay = summary.isDay,
-                            tint = Color.White,
+                            tint = Color(0xFFFAF7F2),
                             size = 20.dp
                         )
                     }
@@ -863,7 +867,7 @@ private fun LivingSkyCityCard(
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = stringResource(R.string.cd_delete_city),
-                                tint = Color.White.copy(alpha = 0.72f),
+                                tint = Color(0xFFFAF7F2).copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }

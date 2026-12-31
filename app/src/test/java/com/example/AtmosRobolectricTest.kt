@@ -721,6 +721,9 @@ class AtmosRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("today_list").performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("forecast_confidence_pill")
+        )
         composeTestRule.onNodeWithTag("forecast_confidence_pill").assertIsDisplayed()
         composeTestRule.onNodeWithTag("today_list").performScrollToNode(
             androidx.compose.ui.test.hasTestTag("rain_window_card")

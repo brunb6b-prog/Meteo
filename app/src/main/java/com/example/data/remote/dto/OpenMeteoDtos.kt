@@ -129,7 +129,8 @@ data class DailyDto(
 
 @JsonClass(generateAdapter = true)
 data class AirQualityResponse(
-    val current: AirQualityCurrentDto? = null
+    val current: AirQualityCurrentDto? = null,
+    val hourly: AirQualityHourlyDto? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -138,7 +139,30 @@ data class AirQualityCurrentDto(
     @Json(name = "us_aqi") val usAqi: Int? = null,
     @Json(name = "pm2_5") val pm25: Double? = null,
     val pm10: Double? = null,
-    val ozone: Double? = null
+    val ozone: Double? = null,
+    val dust: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class AirQualityHourlyDto(
+    val time: List<String>? = null,
+    @Json(name = "european_aqi") val europeanAqi: List<Int?>? = null,
+    @Json(name = "pm2_5") val pm25: List<Double?>? = null,
+    val dust: List<Double?>? = null,
+    @Json(name = "grass_pollen") val grassPollen: List<Double?>? = null,
+    @Json(name = "birch_pollen") val birchPollen: List<Double?>? = null,
+    @Json(name = "ragweed_pollen") val ragweedPollen: List<Double?>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class HistoricalArchiveResponse(
+    val daily: HistoricalDailyDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class HistoricalDailyDto(
+    val time: List<String>? = null,
+    @Json(name = "temperature_2m_max") val temperature2mMax: List<Double?>? = null
 )
 
 @JsonClass(generateAdapter = true)

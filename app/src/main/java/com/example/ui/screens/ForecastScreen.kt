@@ -210,13 +210,13 @@ fun ForecastScreen(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(AtmosSafeMint.copy(alpha = 0.20f)),
+                                    .background(palette.accent.copy(alpha = 0.20f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.WbSunny,
                                     contentDescription = null,
-                                    tint = AtmosSafeMint,
+                                    tint = palette.accent,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -415,8 +415,8 @@ private fun MultiDayLineChartCard(
     val maxT = daily.maxOf { it.tempMaxC }
     val span = (maxT - minT).coerceAtLeast(2.0)
 
-    val highLineColor = Color(0xFFFFC44D)
-    val lowLineColor = Color(0xFF7DD3FF)
+    val highLineColor = Color(0xFFDCD3C2)
+    val lowLineColor = Color(0xFF9CB8CC)
 
     LiquidGlassCard(
         palette = palette,
@@ -762,7 +762,7 @@ private fun InteractiveTemperatureCurveCard(
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
                     )
                     drawCircle(color = accent.copy(alpha = 0.28f), radius = 11.dp.toPx(), center = Offset(selX, selY))
-                    drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(selX, selY))
+                    drawCircle(color = Color(0xFFFAF7F2), radius = 5.dp.toPx(), center = Offset(selX, selY))
                 }
             }
 
@@ -1055,10 +1055,10 @@ private fun DailyForecastRowCard(
                         drawRoundRect(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xFF5AC8FA),
-                                    Color(0xFF7CE8A0),
-                                    Color(0xFFFFD60A),
-                                    Color(0xFFFF9500)
+                                    Color(0xFFA7C2D6),
+                                    Color(0xFFAFC6C7),
+                                    Color(0xFFD8D1C2),
+                                    Color(0xFFCDA8A2)
                                 ),
                                 startX = clampedStart,
                                 endX = clampedEnd

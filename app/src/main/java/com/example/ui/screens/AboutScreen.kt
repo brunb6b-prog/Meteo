@@ -152,10 +152,18 @@ fun AboutScreen(
                             enabled = !isCheckingUpdate,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (availableUpdateVersion != null) palette.accent
-                                else palette.accent.copy(alpha = 0.20f),
+                                else palette.textPrimary.copy(alpha = 0.14f),
                                 contentColor = if (availableUpdateVersion != null) palette.onAccent
-                                else palette.accent
+                                else palette.textPrimary,
+                                disabledContainerColor = palette.textPrimary.copy(alpha = 0.08f),
+                                disabledContentColor = palette.textPrimary.copy(alpha = 0.65f)
                             ),
+                            border = if (availableUpdateVersion == null) {
+                                androidx.compose.foundation.BorderStroke(
+                                    0.8.dp,
+                                    palette.textPrimary.copy(alpha = 0.24f)
+                                )
+                            } else null,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("check_update_button")
                         ) {

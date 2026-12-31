@@ -44,14 +44,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Apple Weather style translucent sky-tinted module card.
- * Soft subtle fill with a razor 0.5dp white top/outer rim so the living sky shines through cleanly.
+ * Signature ATMOS translucent sky-tinted module card.
+ * Soft subtle fill with a razor 0.6dp warm ivory top/outer rim so the living sky shines through cleanly.
  */
 @Composable
 fun LiquidGlassCard(
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
     contentPadding: PaddingValues = PaddingValues(16.dp),
     emphasis: Float = 1.0f,
     glidingSheen: Boolean = false,
@@ -69,16 +69,16 @@ fun LiquidGlassCard(
 
     val haptic = LocalHapticFeedback.current
     val bgBrush = remember(palette, emphasis) {
-        val bgTop = palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis * 1.14f).coerceIn(0.20f, 0.65f))
-        val bgBottom = palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis).coerceIn(0.18f, 0.58f))
+        val bgTop = palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis * 1.06f).coerceIn(0.16f, 0.56f))
+        val bgBottom = palette.cardBg.copy(alpha = (palette.cardBg.alpha * emphasis * 0.88f).coerceIn(0.14f, 0.48f))
         Brush.verticalGradient(colors = listOf(bgTop, bgBottom))
     }
     val borderBrush = remember {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.12f),
-                Color.White.copy(alpha = 0.08f)
+                Color(0xFFFAF7F2).copy(alpha = 0.22f),
+                Color(0xFFFAF7F2).copy(alpha = 0.08f),
+                Color(0xFFFAF7F2).copy(alpha = 0.04f)
             )
         )
     }
@@ -93,7 +93,7 @@ fun LiquidGlassCard(
         .clip(shape)
         .background(bgBrush)
         .border(
-            width = 0.7.dp,
+            width = 0.6.dp,
             brush = borderBrush,
             shape = shape
         )
@@ -102,7 +102,7 @@ fun LiquidGlassCard(
                 m.clickable(
                     interactionSource = interactionSource,
                     indication = androidx.compose.material3.ripple(
-                        color = Color.White.copy(alpha = 0.16f)
+                        color = Color(0xFFFAF7F2).copy(alpha = 0.16f)
                     )
                 ) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -173,14 +173,14 @@ fun RollingMetricText(
 }
 
 /**
- * Clean Apple Weather inspired logo mark matching the sky-blue sun-and-cloud icon.
+ * Clean signature ATMOS sun-and-cloud mark in warm ivory and calm sky-pearl.
  */
 @Composable
 fun AtmosLogoMark(
     modifier: Modifier = Modifier,
     size: Dp = 26.dp,
-    primaryColor: Color = Color(0xFFFFFFFF),
-    secondaryColor: Color = Color(0xFFFFD15C)
+    primaryColor: Color = Color(0xFFFAF7F2),
+    secondaryColor: Color = Color(0xFFBFD4E6)
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width

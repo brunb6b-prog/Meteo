@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import com.example.data.remote.dto.AirQualityResponse
 import com.example.data.remote.dto.GeocodingResponse
+import com.example.data.remote.dto.HistoricalArchiveResponse
 import com.example.data.remote.dto.InmetAlertsResponse
 import com.example.data.remote.dto.NwsAlertsResponse
 import com.example.data.remote.dto.OpenMeteoForecastResponse
@@ -52,9 +53,23 @@ interface OpenMeteoAirQualityApi {
     suspend fun getAirQuality(
         @Query("latitude") latitude: Double,
         @Query("longitude") longitude: Double,
-        @Query("current") current: String = "european_aqi,us_aqi,pm2_5,pm10,ozone",
+        @Query("current") current: String = "european_aqi,us_aqi,pm2_5,pm10,ozone,dust",
+        @Query("hourly") hourly: String = "european_aqi,pm2_5,dust,grass_pollen,birch_pollen,ragweed_pollen",
+        @Query("forecast_hours") forecastHours: Int = 24,
         @Query("timezone") timezone: String = "auto"
     ): AirQualityResponse
+}
+
+interface OpenMeteoArchiveApi {
+    @GET("v1/archive")
+    suspend fun getDailyHistorical(
+        @Query("latitude") latitude: Double,
+        @Query("longitude") longitude: Double,
+        @Query("start_date") startDate: String,
+        @Query("end_date") endDate: String,
+        @Query("daily") daily: String = "temperature_2m_max",
+        @Query("timezone") timezone: String = "auto"
+    ): HistoricalArchiveResponse
 }
 
 interface OpenMeteoGeocodingApi {

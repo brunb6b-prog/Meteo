@@ -56,6 +56,10 @@ object NetworkModule {
         buildRetrofit("https://air-quality-api.open-meteo.com/").create(OpenMeteoAirQualityApi::class.java)
     }
 
+    val archiveApi: OpenMeteoArchiveApi by lazy {
+        buildRetrofit("https://archive-api.open-meteo.com/", alertsOkHttpClient).create(OpenMeteoArchiveApi::class.java)
+    }
+
     val geocodingApi: OpenMeteoGeocodingApi by lazy {
         buildRetrofit("https://geocoding-api.open-meteo.com/").create(OpenMeteoGeocodingApi::class.java)
     }
