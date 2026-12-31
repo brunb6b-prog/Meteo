@@ -21,7 +21,7 @@ interface OpenMeteoForecastApi {
         @Query("minutely_15") minutely15: String =
             "precipitation,precipitation_probability,weather_code",
         @Query("hourly") hourly: String =
-            "temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,uv_index,dew_point_2m,visibility,is_day",
+            "temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,uv_index,dew_point_2m,visibility,pressure_msl,is_day",
         @Query("daily") daily: String =
             "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max",
         @Query("models") models: String? = null,

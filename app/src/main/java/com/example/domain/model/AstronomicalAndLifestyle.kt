@@ -92,7 +92,8 @@ object AstronomicalAndLifestyle {
         val today = snapshot.daily.firstOrNull()
         val maxRainProb = next24.maxOfOrNull { it.precipitationProbability } ?: 0
         val totalRain = next24.sumOf { it.precipitationMm }
-        val aqi = snapshot.airQuality?.primaryAqi ?: 20
+        val aqi = snapshot.airQuality?.primaryAqi
+        val hasBadAir = aqi != null && aqi > 70
         val hasStorm = next24.any { WeatherCodeMapper.isThunderstorm(it.weatherCode) }
         val uvPeak = maxOf(cur.uvIndex, today?.uvIndexMax ?: 0.0)
 
@@ -100,24 +101,27 @@ object AstronomicalAndLifestyle {
             LifestyleTip(
                 icon = LifestyleIcon.CAR_WASH,
                 title = if (maxRainProb < 35 && totalRain < 1.0) "Lavar o carro" else "Adiar lavagem",
-                subtitle = if (maxRainProb < 35) "Pouca chance de chuva nas próximas 24h" else "Chuva prevista ($maxRainProb%)",
+                subtitle = if (maxRainProb < 35 && totalRain < 1.0) "Pouca chance de chuva nas próximas 24h" else "Chuva prevista ($maxRainProb%)",
                 isPositive = maxRainProb < 35 && totalRain < 1.0
             ),
             LifestyleTip(
                 icon = LifestyleIcon.WORKOUT,
                 title = when {
                     hasStorm -> "Evitar rua"
-                    aqi > 70 -> "Treino coberto"
+                    hasBadAir -> "Treino coberto"
                     maxRainProb >= 60 -> "Atenção à chuva"
                     cur.feelsLikeC >= 33 -> "Hidrate-se bem"
                     else -> "Bom p/ treinar"
                 },
                 subtitle = when {
-                    aqi > 70 -> "Qualidade do ar reduzida"
+                    hasStorm -> "Risco de tempestade e raios"
+                    hasBadAir -> "Qualidade do ar reduzida"
+                    maxRainProb >= 60 -> "Chance elevada de chuva ($maxRainProb%)"
                     cur.feelsLikeC >= 33 -> "Sensação térmica elevada"
+                    aqi == null -> "Sem leitura de ar · tempo firme"
                     else -> "Clima favorável ao ar livre"
                 },
-                isPositive = !hasStorm && aqi <= 70 && maxRainProb < 60 && cur.feelsLikeC < 33
+                isPositive = !hasStorm && !hasBadAir && maxRainProb < 60 && cur.feelsLikeC < 33
             ),
             LifestyleTip(
                 icon = LifestyleIcon.TRAFFIC,

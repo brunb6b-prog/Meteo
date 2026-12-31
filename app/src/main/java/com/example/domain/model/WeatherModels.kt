@@ -102,7 +102,8 @@ data class CurrentConditions(
     val isDay: Boolean,
     val dewPointC: Double = 0.0,
     val uvIndex: Double = 0.0,
-    val visibilityKm: Double = 10.0
+    val visibilityKm: Double = 10.0,
+    val pressureTrendHpa3h: Double? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -256,7 +257,8 @@ data class OfficialAlert(
     val areaLabel: String,
     val issuedAtLabel: String,
     val expiresAtLabel: String,
-    val safeExternalUrl: String?
+    val safeExternalUrl: String?,
+    val isExactLocationMatch: Boolean = true
 )
 
 data class PreventiveAlert(

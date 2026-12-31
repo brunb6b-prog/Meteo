@@ -210,6 +210,7 @@ object AtmosWidgetUpdater {
                 views.setTextViewText(ids.rainId, if (slotRain >= 20) "$slotRain%" else "")
             } else {
                 views.setTextViewText(ids.hourId, "--:--")
+                views.setImageViewBitmap(ids.iconId, null)
                 views.setTextViewText(ids.tempId, "--°")
                 views.setTextViewText(ids.rainId, "")
             }

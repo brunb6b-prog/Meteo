@@ -904,5 +904,29 @@ class AtmosRobolectricTest {
         assertTrue(dao.getOfficialAlerts("k_keep") != null)
         assertTrue(dao.getOfficialAlerts("k_orphan") == null)
     }
+
+    @Test
+    fun `location provider prefers accurate recent gps fix over newer coarse cell fix`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val provider = com.example.data.repository.LocationProvider(context)
+        val now = 1_760_000_000_000L
+
+        val gpsFix = android.location.Location("gps").apply {
+            latitude = -23.5505
+            longitude = -46.6333
+            accuracy = 15f
+            time = now - 60_000L // 1 minute ago, 15 m precision
+        }
+        val coarseCellFix = android.location.Location("network").apply {
+            latitude = -23.5800
+            longitude = -46.6900
+            accuracy = 2800f
+            time = now - 10_000L // 10 seconds ago, 2.8 km error!
+        }
+
+        val chosen = provider.selectBestLocation(listOf(coarseCellFix, gpsFix), nowMs = now)
+        assertEquals("gps", chosen?.provider)
+        assertEquals(15f, chosen?.accuracy)
+    }
 }
 

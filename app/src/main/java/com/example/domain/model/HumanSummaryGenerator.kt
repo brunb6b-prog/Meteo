@@ -32,6 +32,18 @@ object HumanSummaryGenerator {
         PressureUnit.MMHG -> "${(pressureHpa * 0.750062).roundToInt()} mmHg"
     }
 
+    /** Interprets 3-hour mean sea-level pressure change (meteorological tendency). */
+    fun pressureTendencyLabel(deltaHpa3h: Double?): String? {
+        val delta = deltaHpa3h ?: return null
+        return when {
+            delta <= -3.0 -> "Queda rápida"
+            delta <= -1.2 -> "Em queda"
+            delta >= 3.0 -> "Subida rápida"
+            delta >= 1.2 -> "Em elevação"
+            else -> "Estável"
+        }
+    }
+
     fun formatVisibility(visibilityKm: Double, unit: VisibilityUnit): String = when (unit) {
         VisibilityUnit.KM -> "${visibilityKm.roundToInt()} km"
         VisibilityUnit.MI -> String.format(Locale("pt", "BR"), "%.1f mi", visibilityKm * 0.621371)
@@ -215,7 +227,11 @@ object HumanSummaryGenerator {
             day.precipitationSumMm >= 20.0 ->
                 "Volume alto de chuva previsto (${formatPrecipitation(day.precipitationSumMm)})."
             day.precipitationProbabilityMax >= 60 ->
-                "Alta chance de chuva (${day.precipitationProbabilityMax}%) com acumulado de ${formatPrecipitation(day.precipitationSumMm)}."
+                if (day.precipitationSumMm >= 0.5) {
+                    "Alta chance de chuva (${day.precipitationProbabilityMax}%) com acumulado de ${formatPrecipitation(day.precipitationSumMm)}."
+                } else {
+                    "Alta chance de garoa ou chuva passageira (${day.precipitationProbabilityMax}%)."
+                }
             day.precipitationProbabilityMax >= 35 ->
                 "Possibilidade de pancadas isoladas em parte do dia."
             day.uvIndexMax >= 8.0 ->

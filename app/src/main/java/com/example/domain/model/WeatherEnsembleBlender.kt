@@ -70,12 +70,15 @@ object WeatherEnsembleBlender {
             val newWind = consensus.windMaxKmh ?: day.windSpeedMaxKmh
             val newGust = maxOf(consensus.windGustMaxKmh ?: day.windGustsMaxKmh, newWind)
 
+            val newProb = consensus.rainProb ?: day.precipitationProbabilityMax
+            val newSum = consensus.rainSumMm ?: day.precipitationSumMm
             day.copy(
+                weatherCode = reconcileDailyWeatherCode(day.weatherCode, newProb, newSum),
                 tempMaxC = safeMax,
                 tempMinC = safeMin,
                 feelsLikeMaxC = (day.feelsLikeMaxC + tempDelta).coerceIn(-80.0, 75.0),
-                precipitationProbabilityMax = consensus.rainProb ?: day.precipitationProbabilityMax,
-                precipitationSumMm = consensus.rainSumMm ?: day.precipitationSumMm,
+                precipitationProbabilityMax = newProb,
+                precipitationSumMm = newSum,
                 windSpeedMaxKmh = newWind,
                 windGustsMaxKmh = newGust
             )
@@ -157,14 +160,44 @@ object WeatherEnsembleBlender {
             val finalGust = maxOf(point.windGustsKmh + (finalWind - point.windSpeedKmh), finalWind)
                 .coerceIn(0.0, 450.0)
 
+            val finalProb = blendedProb ?: point.precipitationProbability
+            val finalMm = blendedMm ?: point.precipitationMm
             point.copy(
+                weatherCode = reconcileHourlyWeatherCode(point.weatherCode, finalProb, finalMm),
                 temperatureC = finalTemp,
                 feelsLikeC = (point.feelsLikeC + tempDelta).coerceIn(-80.0, 75.0),
-                precipitationProbability = blendedProb ?: point.precipitationProbability,
-                precipitationMm = blendedMm ?: point.precipitationMm,
+                precipitationProbability = finalProb,
+                precipitationMm = finalMm,
                 windSpeedKmh = finalWind,
                 windGustsKmh = finalGust
             )
+        }
+    }
+
+    /** Keeps WMO icon consistent with consensus rain without ever downgrading storms or snow. */
+    private fun reconcileHourlyWeatherCode(baseCode: Int, rainProb: Int, rainMm: Double): Int {
+        if (WeatherCodeMapper.isThunderstorm(baseCode) ||
+            WeatherCodeMapper.toCategory(baseCode) == WeatherCategory.SNOW
+        ) return baseCode
+        val baseIsDry = !WeatherCodeMapper.isRainy(baseCode)
+        return when {
+            baseIsDry && rainMm >= 5.0 && rainProb >= 55 -> 65 // Chuva forte
+            baseIsDry && rainMm >= 1.5 && rainProb >= 55 -> 63 // Chuva moderada
+            baseIsDry && rainMm >= 0.4 && rainProb >= 60 -> 61 // Chuva leve
+            else -> baseCode
+        }
+    }
+
+    private fun reconcileDailyWeatherCode(baseCode: Int, rainProb: Int, rainSumMm: Double): Int {
+        if (WeatherCodeMapper.isThunderstorm(baseCode) ||
+            WeatherCodeMapper.toCategory(baseCode) == WeatherCategory.SNOW
+        ) return baseCode
+        val baseIsDry = !WeatherCodeMapper.isRainy(baseCode)
+        return when {
+            baseIsDry && rainSumMm >= 18.0 && rainProb >= 55 -> 65
+            baseIsDry && rainSumMm >= 5.0 && rainProb >= 55 -> 63
+            baseIsDry && rainSumMm >= 1.5 && rainProb >= 60 -> 61
+            else -> baseCode
         }
     }
 

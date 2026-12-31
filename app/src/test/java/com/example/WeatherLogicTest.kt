@@ -319,4 +319,281 @@ class WeatherLogicTest {
         assertTrue(blended.hourly.first().temperatureC in 27.2..27.8)
         assertTrue(blended.hourly.first().precipitationProbability in 40..50)
     }
+
+    @Test
+    fun `extreme risk evaluator prioritizes exact official extreme alerts and ignores state-only fallbacks`() {
+        val snapshot = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 24.0, feelsLikeC = 24.0, humidityPercent = 60,
+                precipitationMm = 0.0, weatherCode = 2, cloudCoverPercent = 30,
+                pressureHpa = 1013.0, windSpeedKmh = 10.0, windGustsKmh = 18.0,
+                windDirectionDeg = 90, isDay = true
+            ),
+            hourly = emptyList(),
+            daily = emptyList(),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+
+        val stateOnlyExtreme = com.example.domain.model.OfficialAlert(
+            id = "inmet_state_1",
+            title = "Grande Perigo - Tempestade",
+            description = "Outra cidade do estado",
+            instruction = "Siga a Defesa Civil",
+            severity = AlertSeverity.EXTREME,
+            originAgency = "INMET",
+            areaLabel = "SP",
+            issuedAtLabel = "2026-12-30 12:00",
+            expiresAtLabel = "2026-12-30 23:00",
+            safeExternalUrl = null,
+            isExactLocationMatch = false
+        )
+        assertEquals(
+            null,
+            com.example.domain.model.ExtremeRiskEvaluator.evaluate(snapshot, listOf(stateOnlyExtreme))
+        )
+
+        val exactOfficialExtreme = stateOnlyExtreme.copy(
+            id = "inmet_exact_1",
+            isExactLocationMatch = true
+        )
+        val assessed = com.example.domain.model.ExtremeRiskEvaluator.evaluate(
+            snapshot,
+            listOf(exactOfficialExtreme)
+        )
+        assertTrue(assessed != null)
+        assertEquals(com.example.domain.model.ExtremeRiskSource.OFFICIAL_EXTREME, assessed!!.source)
+        assertTrue(assessed.title.contains("ALERTA EXTREMO"))
+    }
+
+    @Test
+    fun `extreme risk evaluator requires high multi-model consensus for non-official warnings`() {
+        val severeWindHour = HourlyForecastPoint(
+            isoTime = "2026-12-30T16:00",
+            hourLabel = "16:00",
+            temperatureC = 25.0,
+            feelsLikeC = 25.0,
+            precipitationProbability = 90,
+            precipitationMm = 12.0,
+            weatherCode = 65,
+            windSpeedKmh = 60.0,
+            windGustsKmh = 108.0,
+            uvIndex = 1.0,
+            isDay = true
+        )
+        val baseSnapshot = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 24.0, feelsLikeC = 24.0, humidityPercent = 70,
+                precipitationMm = 0.0, weatherCode = 3, cloudCoverPercent = 90,
+                pressureHpa = 1002.0, windSpeedKmh = 20.0, windGustsKmh = 35.0,
+                windDirectionDeg = 180, isDay = true
+            ),
+            hourly = listOf(severeWindHour),
+            daily = emptyList(),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+
+        val lowConsensus = com.example.domain.model.ForecastConfidence(
+            level = com.example.domain.model.ConfidenceLevel.LOW,
+            summary = "Instável",
+            tempDiffC = 4.0,
+            rainProbDiff = 55,
+            primaryModelTempMaxC = 26.0,
+            secondaryModelTempMaxC = 22.0,
+            primaryModelRainProb = 85,
+            secondaryModelRainProb = 30,
+            scorePercent = 45,
+            modelsCount = 4
+        )
+        // Must suppress to avoid false alarms when models disagree
+        assertEquals(
+            null,
+            com.example.domain.model.ExtremeRiskEvaluator.evaluate(
+                baseSnapshot.copy(confidence = lowConsensus),
+                emptyList()
+            )
+        )
+
+        val twoModelsOnly = lowConsensus.copy(
+            level = com.example.domain.model.ConfidenceLevel.HIGH,
+            scorePercent = 90,
+            modelsCount = 2
+        )
+        assertEquals(
+            null,
+            com.example.domain.model.ExtremeRiskEvaluator.evaluate(
+                baseSnapshot.copy(confidence = twoModelsOnly),
+                emptyList()
+            )
+        )
+
+        val strongConsensus = lowConsensus.copy(
+            level = com.example.domain.model.ConfidenceLevel.HIGH,
+            scorePercent = 88,
+            modelsCount = 4
+        )
+        val assessed = com.example.domain.model.ExtremeRiskEvaluator.evaluate(
+            baseSnapshot.copy(confidence = strongConsensus),
+            emptyList()
+        )
+        assertTrue(assessed != null)
+        assertEquals(com.example.domain.model.ExtremeRiskSource.CONSENSUS_EXTREME, assessed!!.source)
+        assertTrue(assessed.body.contains("108 km/h"))
+        assertTrue(assessed.instruction.contains("Defesa Civil"))
+    }
+
+    @Test
+    fun `rain soon evaluator ignores zero-mm mist probability noise on 15-min forecast`() {
+        val base = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 22.0, feelsLikeC = 22.0, humidityPercent = 72,
+                precipitationMm = 0.0, weatherCode = 3, cloudCoverPercent = 80,
+                pressureHpa = 1014.0, windSpeedKmh = 10.0, windGustsKmh = 15.0,
+                windDirectionDeg = 90, isDay = true
+            ),
+            hourly = emptyList(),
+            daily = emptyList(),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis(),
+            minutelyRain = listOf(
+                com.example.domain.model.MinutelyRainPoint("2026-12-30T14:00", "Agora", 0.0, 10, 3),
+                com.example.domain.model.MinutelyRainPoint("2026-12-30T14:15", "14:15", 0.0, 58, 3),
+                com.example.domain.model.MinutelyRainPoint("2026-12-30T14:30", "14:30", 0.0, 55, 3)
+            )
+        )
+        assertEquals(null, com.example.domain.model.RainSoonEvaluator.evaluate(base))
+
+        val withRealRain = base.copy(
+            minutelyRain = base.minutelyRain + com.example.domain.model.MinutelyRainPoint(
+                "2026-12-30T14:45", "14:45", 0.6, 70, 61
+            )
+        )
+        val notice = com.example.domain.model.RainSoonEvaluator.evaluate(withRealRain)
+        assertTrue(notice != null)
+        assertEquals("14:45", notice!!.hourLabel)
+    }
+
+    @Test
+    fun `lifestyle workout tip never says favorable during thunderstorm and handles null aqi`() {
+        val stormSnapshot = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 24.0, feelsLikeC = 25.0, humidityPercent = 70,
+                precipitationMm = 0.0, weatherCode = 2, cloudCoverPercent = 50,
+                pressureHpa = 1010.0, windSpeedKmh = 12.0, windGustsKmh = 20.0,
+                windDirectionDeg = 90, isDay = true
+            ),
+            hourly = listOf(
+                HourlyForecastPoint("2026-12-30T15:00", "15:00", 24.0, 25.0, 80, 6.0, 95, 18.0, 38.0, 3.0, true)
+            ),
+            daily = emptyList(),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+        val workoutStorm = com.example.domain.model.AstronomicalAndLifestyle
+            .buildLifestyleTips(stormSnapshot)
+            .first { it.icon == com.example.domain.model.LifestyleIcon.WORKOUT }
+        assertEquals("Evitar rua", workoutStorm.title)
+        assertTrue(workoutStorm.subtitle.contains("tempestade", ignoreCase = true))
+        assertFalse(workoutStorm.isPositive)
+
+        val calmNoAqi = stormSnapshot.copy(
+            hourly = listOf(
+                HourlyForecastPoint("2026-12-30T15:00", "15:00", 23.0, 23.0, 10, 0.0, 1, 8.0, 12.0, 4.0, true)
+            )
+        )
+        val workoutCalm = com.example.domain.model.AstronomicalAndLifestyle
+            .buildLifestyleTips(calmNoAqi)
+            .first { it.icon == com.example.domain.model.LifestyleIcon.WORKOUT }
+        assertTrue(workoutCalm.subtitle.contains("Sem leitura de ar"))
+    }
+
+    @Test
+    fun `daily summary avoids saying zero mm accumulation on high drizzle probability`() {
+        val drizzleDay = com.example.domain.model.DailyForecastPoint(
+            isoDate = "2026-12-30",
+            dayLabel = "Hoje",
+            shortDate = "30/12",
+            weatherCode = 51,
+            tempMaxC = 23.0,
+            tempMinC = 17.0,
+            feelsLikeMaxC = 23.0,
+            sunriseIso = "",
+            sunsetIso = "",
+            sunriseLabel = "05:30",
+            sunsetLabel = "18:50",
+            uvIndexMax = 5.0,
+            precipitationSumMm = 0.0,
+            precipitationProbabilityMax = 65,
+            windSpeedMaxKmh = 12.0,
+            windGustsMaxKmh = 20.0
+        )
+        val text = HumanSummaryGenerator.buildDailySummary(drizzleDay)
+        assertFalse(text.contains("0 mm"))
+        assertTrue(text.contains("65%"))
+    }
+
+    @Test
+    fun `ensemble blender updates clear weatherCode when consensus predicts rain`() {
+        val baseSnapshot = WeatherSnapshot(
+            locationKey = "-23.550_-46.633",
+            location = DefaultLocations.SaoPaulo,
+            current = CurrentConditions(
+                temperatureC = 24.0, feelsLikeC = 24.0, humidityPercent = 60,
+                precipitationMm = 0.0, weatherCode = 1, cloudCoverPercent = 20,
+                pressureHpa = 1013.0, windSpeedKmh = 10.0, windGustsKmh = 15.0,
+                windDirectionDeg = 90, isDay = true
+            ),
+            hourly = listOf(
+                HourlyForecastPoint("2026-12-30T15:00", "15:00", 25.0, 25.0, 10, 0.0, 1, 10.0, 15.0, 5.0, true)
+            ),
+            daily = listOf(
+                com.example.domain.model.DailyForecastPoint(
+                    isoDate = "2026-12-30", dayLabel = "Hoje", shortDate = "30/12",
+                    weatherCode = 1, tempMaxC = 26.0, tempMinC = 18.0, feelsLikeMaxC = 26.0,
+                    sunriseIso = "", sunsetIso = "", sunriseLabel = "05:30", sunsetLabel = "18:50",
+                    uvIndexMax = 7.0, precipitationSumMm = 0.0, precipitationProbabilityMax = 10,
+                    windSpeedMaxKmh = 12.0, windGustsMaxKmh = 18.0
+                )
+            ),
+            airQuality = null,
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+        val comparison = com.example.data.remote.dto.OpenMeteoModelComparisonResponse(
+            hourly = com.example.data.remote.dto.ModelComparisonHourlyDto(
+                time = listOf("2026-12-30T15:00"),
+                tempEcmwf = listOf(24.0), tempIcon = listOf(24.0), tempGfs = listOf(24.0), tempGem = listOf(24.0),
+                rainProbEcmwf = listOf(80), rainProbIcon = listOf(75), rainProbGfs = listOf(70), rainProbGem = listOf(80),
+                rainMmEcmwf = listOf(3.0), rainMmIcon = listOf(2.5), rainMmGfs = listOf(2.0), rainMmGem = listOf(2.5)
+            ),
+            daily = com.example.data.remote.dto.ModelComparisonDailyDto(
+                time = listOf("2026-12-30"),
+                tempMaxEcmwf = listOf(25.0), tempMaxIcon = listOf(25.0), tempMaxGfs = listOf(25.0), tempMaxGem = listOf(25.0),
+                rainProbEcmwf = listOf(80), rainProbIcon = listOf(75), rainProbGfs = listOf(75), rainProbGem = listOf(80),
+                rainSumEcmwf = listOf(8.0), rainSumIcon = listOf(7.0), rainSumGfs = listOf(6.0), rainSumGem = listOf(7.0)
+            )
+        )
+        val confidence = com.example.domain.model.ForecastConfidenceEvaluator.evaluate(comparison, "2026-12-30")
+        val blended = com.example.domain.model.WeatherEnsembleBlender.blendSnapshot(baseSnapshot, comparison, confidence)
+        assertTrue(com.example.domain.model.WeatherCodeMapper.isRainy(blended.hourly.first().weatherCode))
+        assertTrue(com.example.domain.model.WeatherCodeMapper.isRainy(blended.daily.first().weatherCode))
+    }
+
+    @Test
+    fun `pressure tendency label classifies rapid drops rises and stability`() {
+        assertEquals("Queda rápida", HumanSummaryGenerator.pressureTendencyLabel(-3.4))
+        assertEquals("Em queda", HumanSummaryGenerator.pressureTendencyLabel(-1.8))
+        assertEquals("Estável", HumanSummaryGenerator.pressureTendencyLabel(-0.4))
+        assertEquals("Em elevação", HumanSummaryGenerator.pressureTendencyLabel(1.9))
+        assertEquals("Subida rápida", HumanSummaryGenerator.pressureTendencyLabel(3.5))
+        assertEquals(null, HumanSummaryGenerator.pressureTendencyLabel(null))
+    }
 }

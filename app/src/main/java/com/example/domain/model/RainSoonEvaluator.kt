@@ -27,8 +27,8 @@ object RainSoonEvaluator {
         if (snapshot.minutelyRain.size >= 3) {
             val trigger15 = snapshot.minutelyRain.drop(1).take(6).firstOrNull { point ->
                 WeatherCodeMapper.isThunderstorm(point.weatherCode) ||
-                    point.precipitationMm >= 0.25 ||
-                    point.precipitationProbability >= 55
+                    point.precipitationMm >= 0.30 ||
+                    (point.precipitationProbability >= 65 && point.precipitationMm >= 0.10)
             }
             if (trigger15 != null) {
                 val isStorm = WeatherCodeMapper.isThunderstorm(trigger15.weatherCode)

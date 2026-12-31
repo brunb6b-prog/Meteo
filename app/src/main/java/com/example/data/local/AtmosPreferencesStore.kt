@@ -56,6 +56,8 @@ class AtmosPreferencesStore(private val context: Context) {
         val LAST_RAIN_SOON_NOTIFIED_MS = longPreferencesKey("last_rain_soon_notified_ms")
         val LAST_PREVENTIVE_ALERT_KEY = stringPreferencesKey("last_preventive_alert_key")
         val LAST_PREVENTIVE_NOTIFIED_MS = longPreferencesKey("last_preventive_notified_ms")
+        val LAST_CRITICAL_ALERT_KEY = stringPreferencesKey("last_critical_alert_key")
+        val LAST_CRITICAL_NOTIFIED_MS = longPreferencesKey("last_critical_notified_ms")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.atmosDataStore.data
@@ -198,6 +200,20 @@ class AtmosPreferencesStore(private val context: Context) {
         context.atmosDataStore.edit {
             it[Keys.LAST_PREVENTIVE_ALERT_KEY] = key
             it[Keys.LAST_PREVENTIVE_NOTIFIED_MS] = epochMs
+        }
+    }
+
+    suspend fun getLastCriticalNotification(): Pair<String, Long> {
+        return runCatching {
+            val data = context.atmosDataStore.data.first()
+            (data[Keys.LAST_CRITICAL_ALERT_KEY].orEmpty()) to (data[Keys.LAST_CRITICAL_NOTIFIED_MS] ?: 0L)
+        }.getOrDefault("" to 0L)
+    }
+
+    suspend fun markCriticalNotified(key: String, epochMs: Long) {
+        context.atmosDataStore.edit {
+            it[Keys.LAST_CRITICAL_ALERT_KEY] = key
+            it[Keys.LAST_CRITICAL_NOTIFIED_MS] = epochMs
         }
     }
 }

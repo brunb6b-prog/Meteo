@@ -229,7 +229,58 @@ class LocationProvider(private val context: Context) {
         ).mapNotNull { provider ->
             runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
         }
-        return candidates.maxByOrNull { it.time }
+        return selectBestLocation(candidates)
+    }
+
+    internal fun selectBestLocation(
+        candidates: List<Location>,
+        nowMs: Long = System.currentTimeMillis()
+    ): Location? {
+        if (candidates.isEmpty()) return null
+        if (candidates.size == 1) return candidates.first()
+
+        var best = candidates.first()
+        for (candidate in candidates.drop(1)) {
+            if (isBetterLocation(candidate, best, nowMs)) {
+                best = candidate
+            }
+        }
+        return best
+    }
+
+    /**
+     * Standard Android recency + accuracy comparison: prevents a coarse 3 km cell-tower fix
+     * from overriding a slightly older 15 m GPS fix.
+     */
+    private fun isBetterLocation(candidate: Location, currentBest: Location, nowMs: Long): Boolean {
+        val twoMinutesMs = 2 * 60 * 1000L
+        val tenMinutesMs = 10 * 60 * 1000L
+        val timeDelta = candidate.time - currentBest.time
+        val isSignificantlyNewer = timeDelta > twoMinutesMs
+        val isSignificantlyOlder = timeDelta < -twoMinutesMs
+        val isNewer = timeDelta > 0
+
+        val candidateAgeMs = nowMs - candidate.time
+        val bestAgeMs = nowMs - currentBest.time
+        if (isSignificantlyNewer && candidateAgeMs < tenMinutesMs && bestAgeMs > tenMinutesMs) {
+            return true
+        }
+        if (isSignificantlyOlder && bestAgeMs < tenMinutesMs && candidateAgeMs > tenMinutesMs) {
+            return false
+        }
+
+        val candAcc = if (candidate.hasAccuracy()) candidate.accuracy else 5_000f
+        val bestAcc = if (currentBest.hasAccuracy()) currentBest.accuracy else 5_000f
+        val accuracyDelta = candAcc - bestAcc
+        val isMoreAccurate = accuracyDelta < 0f
+        val isSignificantlyLessAccurate = accuracyDelta > 200f
+
+        return when {
+            isMoreAccurate && !isSignificantlyOlder -> true
+            isNewer && accuracyDelta <= 0f -> true
+            isSignificantlyNewer && !isSignificantlyLessAccurate -> true
+            else -> false
+        }
     }
 
     /**

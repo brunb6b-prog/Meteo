@@ -462,11 +462,14 @@ class WeatherRepository(
                     "${it.name.lowercase(Locale.ROOT)}_${latBucket}_${lonBucket}"
                 }
 
+            val normalizedQuery = normalizeForMatch(parsed.placeQuery)
             val ranked = combined.sortedWith(
                 compareByDescending<WeatherLocation> { loc ->
                     matchesRegionHint(loc, parsed.regionHint)
                 }.thenByDescending { loc ->
-                    loc.name.equals(parsed.placeQuery, ignoreCase = true)
+                    normalizeForMatch(loc.name) == normalizedQuery
+                }.thenByDescending { loc ->
+                    normalizeForMatch(loc.name).startsWith(normalizedQuery)
                 }.thenByDescending { loc ->
                     loc.countryCode.equals("BR", ignoreCase = true)
                 }
@@ -499,15 +502,16 @@ class WeatherRepository(
 
     private fun matchesRegionHint(location: WeatherLocation, hint: String?): Boolean {
         if (hint.isNullOrBlank()) return false
-        val normalizedHint = hint.trim().uppercase(Locale.ROOT)
-        val expanded = BR_STATE_NAMES[normalizedHint]
-        val regionLower = location.region.lowercase(Locale.ROOT)
-        val countryLower = location.country.lowercase(Locale.ROOT)
+        val hintUpper = hint.trim().uppercase(Locale.ROOT)
+        val hintNorm = normalizeForMatch(hint)
+        val expanded = BR_STATE_NAMES[hintUpper]?.let { normalizeForMatch(it) }
+        val regionNorm = normalizeForMatch(location.region)
+        val countryNorm = normalizeForMatch(location.country)
         return when {
-            expanded != null && regionLower.contains(expanded.lowercase(Locale.ROOT)) -> true
-            regionLower.contains(hint.trim().lowercase(Locale.ROOT)) -> true
-            countryLower.contains(hint.trim().lowercase(Locale.ROOT)) -> true
-            location.countryCode.equals(normalizedHint, ignoreCase = true) -> true
+            expanded != null && regionNorm.contains(expanded) -> true
+            regionNorm.contains(hintNorm) -> true
+            countryNorm.contains(hintNorm) -> true
+            location.countryCode.equals(hintUpper, ignoreCase = true) -> true
             else -> false
         }
     }
@@ -596,17 +600,34 @@ class WeatherRepository(
                 inmetAlertsApi.getActiveWarnings()
             }
             val allWarnings = response.hoje.orEmpty() + response.futuro.orEmpty()
-            val targetName = location.name.lowercase(Locale("pt", "BR"))
-            val targetRegion = location.region.lowercase(Locale("pt", "BR"))
+            val targetNameNorm = normalizeForMatch(location.name)
+            val targetRegionNorm = normalizeForMatch(location.region)
 
-            val matched = allWarnings.filter { warning ->
-                val municipios = warning.municipios.orEmpty().lowercase(Locale("pt", "BR"))
-                val estados = warning.estados.orEmpty().lowercase(Locale("pt", "BR"))
-                (targetName.length >= 3 && municipios.contains(targetName)) ||
-                    (targetRegion.length >= 2 && estados.contains(targetRegion))
+            val matched = allWarnings.mapNotNull { warning ->
+                val municipiosRaw = warning.municipios.orEmpty()
+                val municipiosNorm = normalizeForMatch(municipiosRaw)
+                val estadosNorm = normalizeForMatch(warning.estados.orEmpty())
+
+                val exactMunicipalityMatch = targetNameNorm.length >= 3 &&
+                    municipiosNorm.isNotBlank() && (
+                    municipiosNorm.split(',', ';', '|', '\n')
+                        .any { token -> token.trim() == targetNameNorm } ||
+                        (targetNameNorm.length >= 4 &&
+                            Regex("\\b${Regex.escape(targetNameNorm)}\\b").containsMatchIn(municipiosNorm))
+                    )
+
+                val stateMatch = targetRegionNorm.length >= 2 &&
+                    estadosNorm.isNotBlank() &&
+                    Regex("\\b${Regex.escape(targetRegionNorm)}\\b").containsMatchIn(estadosNorm)
+
+                when {
+                    exactMunicipalityMatch -> warning to true
+                    stateMatch -> warning to false
+                    else -> null
+                }
             }
 
-            val alerts = matched.mapNotNull { w ->
+            val alerts = matched.mapNotNull { (w, isExactMatch) ->
                 val title = WeatherSecurityValidator.sanitizeFeedText(w.descricao, 120)
                 if (title.isBlank()) return@mapNotNull null
                 val severityText = w.severidade.orEmpty().lowercase(Locale("pt", "BR"))
@@ -641,7 +662,8 @@ class WeatherRepository(
                     expiresAtLabel = formatFeedTimestamp(w.dataFim),
                     safeExternalUrl = WeatherSecurityValidator.validateExternalHttpsUrl(
                         w.link ?: "https://alertas2.inmet.gov.br/"
-                    )
+                    ),
+                    isExactLocationMatch = isExactMatch
                 )
             }
                 .distinctBy { it.id }
@@ -788,11 +810,19 @@ class WeatherRepository(
         }.distinctBy { it.isoTime }
 
         val currentDewPoint = hourlyDto?.dewPoint2m?.getOrNull(startIndex)
-            ?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) } ?: (tempC - 5.0)
+            ?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) }
+            ?: computeDewPointMagnusC(tempC, humidity)
         val currentUv = hourlyDto?.uvIndex?.getOrNull(startIndex)
             ?.takeIf { WeatherSecurityValidator.isPlausibleUvIndex(it) } ?: 0.0
         val currentVisibilityKm = (hourlyDto?.visibility?.getOrNull(startIndex) ?: 10_000.0)
             .let { (it / 1000.0).coerceIn(0.1, 100.0) }
+        val pressureThreeHoursAgo = if (startIndex >= 3) {
+            hourlyDto?.pressureMsl?.getOrNull(startIndex - 3)
+                ?.takeIf { WeatherSecurityValidator.isPlausiblePressureHpa(it) }
+        } else null
+        val pressureTrendHpa3h = pressureThreeHoursAgo?.let { prev ->
+            (pressure - prev).coerceIn(-30.0, 30.0)
+        }
 
         val dailyDto = response.daily
         val dailyDates = dailyDto?.time.orEmpty()
@@ -887,7 +917,8 @@ class WeatherRepository(
                 isDay = (currentDto.isDay ?: 1) == 1,
                 dewPointC = currentDewPoint,
                 uvIndex = currentUv,
-                visibilityKm = currentVisibilityKm
+                visibilityKm = currentVisibilityKm,
+                pressureTrendHpa3h = pressureTrendHpa3h
             ),
             hourly = hourly,
             daily = daily,
@@ -914,9 +945,10 @@ class WeatherRepository(
         if (index == 0) return "Hoje"
         if (index == 1) return "Amanhã"
         return runCatching {
-            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+            val utc = java.util.TimeZone.getTimeZone("UTC")
+            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { timeZone = utc }
             val date = parser.parse(isoDate) ?: return isoDate
-            val cal = Calendar.getInstance().apply { time = date }
+            val cal = Calendar.getInstance(utc).apply { time = date }
             when (cal.get(Calendar.DAY_OF_WEEK)) {
                 Calendar.SUNDAY -> "Domingo"
                 Calendar.MONDAY -> "Segunda"
@@ -930,6 +962,16 @@ class WeatherRepository(
         }.getOrDefault(isoDate)
     }
 
+    /** Magnus-Tetens dew point approximation (accurate within ~0.1 °C for typical weather). */
+    private fun computeDewPointMagnusC(tempC: Double, humidityPercent: Int): Double {
+        val rh = humidityPercent.coerceIn(1, 100) / 100.0
+        val a = 17.27
+        val b = 237.7
+        val alpha = ((a * tempC) / (b + tempC)) + kotlin.math.ln(rh)
+        val dew = (b * alpha) / (a - alpha)
+        return if (dew.isFinite()) dew.coerceIn(-95.0, tempC) else tempC
+    }
+
     private fun formatShortDate(isoDate: String): String {
         return runCatching {
             val parts = isoDate.split("-")
@@ -941,6 +983,15 @@ class WeatherRepository(
         if (raw.isNullOrBlank()) return "Horário não informado"
         val clean = raw.replace("T", " ").take(16)
         return WeatherSecurityValidator.sanitizeFeedText(clean, 32)
+    }
+
+    private fun normalizeForMatch(raw: String): String {
+        if (raw.isBlank()) return ""
+        val decomposed = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+        return decomposed
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .lowercase(Locale.ROOT)
+            .trim()
     }
 
     private fun SavedLocationEntity.toDomain(): WeatherLocation = WeatherLocation(

@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.model.ExtremeRiskAssessment
+import com.example.domain.model.ExtremeRiskSource
 import com.example.domain.model.HumanSummaryGenerator
 import com.example.domain.model.PreventiveAlert
 import com.example.domain.model.RainSoonNotice
@@ -28,17 +30,31 @@ import com.example.domain.model.WeatherSnapshot
 class AtmosNotifier(private val context: Context) {
 
     companion object {
+        const val CHANNEL_CRITICAL_ID = "atmos_critical_alerts"
         const val CHANNEL_ALERTS_ID = "atmos_alerts"
         const val CHANNEL_DAILY_ID = "atmos_daily_summary"
         const val CHANNEL_LIVE_ID = "atmos_live_bar"
         private const val DAILY_NOTIFICATION_ID = 9001
         private const val LIVE_NOTIFICATION_ID = 9002
         private const val RAIN_SOON_NOTIFICATION_ID = 9003
+        private const val CRITICAL_NOTIFICATION_BASE_ID = 9500
     }
 
     fun ensureChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_CRITICAL_ID,
+                    "Alertas críticos e risco extremo",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Avisos urgentes de alertas oficiais extremos (INMET/NWS) ou risco severo confirmado por múltiplos modelos."
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0L, 450L, 200L, 450L)
+                    enableLights(true)
+                }
+            )
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ALERTS_ID,
@@ -210,6 +226,40 @@ class AtmosNotifier(private val context: Context) {
 
         return runCatching {
             NotificationManagerCompat.from(context).notify(RAIN_SOON_NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * High-importance urgent notification for official EXTREME government warnings or
+     * extreme risks confirmed by high multi-model consensus.
+     */
+    fun notifyCriticalExtremeRisk(assessment: ExtremeRiskAssessment): Boolean {
+        if (!hasNotificationPermission()) return false
+        ensureChannels()
+
+        val sourceLabel = when (assessment.source) {
+            ExtremeRiskSource.OFFICIAL_EXTREME -> "Fonte oficial: ${assessment.originLabel}"
+            ExtremeRiskSource.CONSENSUS_EXTREME -> assessment.originLabel
+        }
+        val expandedText = "${assessment.body}\n\n${assessment.instruction}\n\n$sourceLabel"
+        val notificationId = CRITICAL_NOTIFICATION_BASE_ID + (assessment.dedupeKey.hashCode() and 0x0FFF)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_CRITICAL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle(assessment.title)
+            .setContentText(assessment.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(longArrayOf(0L, 450L, 200L, 450L))
+            .setContentIntent(openAppIntent(notificationId))
+            .setAutoCancel(true)
+            .build()
+
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
             true
         }.getOrDefault(false)
     }

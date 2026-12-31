@@ -107,6 +107,7 @@ data class HourlyDto(
     @Json(name = "uv_index") val uvIndex: List<Double?>? = null,
     @Json(name = "dew_point_2m") val dewPoint2m: List<Double?>? = null,
     val visibility: List<Double?>? = null,
+    @Json(name = "pressure_msl") val pressureMsl: List<Double?>? = null,
     @Json(name = "is_day") val isDay: List<Int?>? = null
 )
 

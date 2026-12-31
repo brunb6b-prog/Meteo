@@ -102,7 +102,9 @@ object NetworkResilience {
                     throw error
                 }
                 if (currentDelay > 0L) {
-                    delayFn(currentDelay)
+                    val jitterFactor = 0.85 + (Math.random() * 0.30)
+                    val jitteredDelay = (currentDelay * jitterFactor).toLong().coerceAtLeast(1L)
+                    delayFn(jitteredDelay)
                     currentDelay = (currentDelay * 2L).coerceAtMost(2_000L)
                 }
             }

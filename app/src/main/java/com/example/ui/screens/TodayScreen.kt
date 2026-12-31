@@ -539,6 +539,7 @@ fun TodayScreen(
                                 )
                                 ApplePressureTile(
                                     pressureHpa = snapshot.current.pressureHpa,
+                                    pressureTrendHpa3h = snapshot.current.pressureTrendHpa3h,
                                     unit = preferences.pressureUnit,
                                     palette = palette,
                                     modifier = Modifier.weight(1f)
@@ -551,8 +552,7 @@ fun TodayScreen(
                             item(key = "air_quality") {
                                 AppleAirQualityModule(
                                     aqiValue = aqi,
-                                    pm25 = snapshot.airQuality.pm25,
-                                    pm10 = snapshot.airQuality.pm10,
+                                    airQuality = snapshot.airQuality,
                                     palette = palette
                                 )
                             }
@@ -1631,12 +1631,14 @@ private fun AppleVisibilityTile(
 @Composable
 private fun ApplePressureTile(
     pressureHpa: Double,
+    pressureTrendHpa3h: Double?,
     unit: PressureUnit,
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier
 ) {
     val valueText = if (unit == PressureUnit.MMHG) "${(pressureHpa * 0.750062).roundToInt()}" else "${pressureHpa.roundToInt()}"
     val unitStr = if (unit == PressureUnit.MMHG) "mmHg" else "hPa"
+    val tendency = HumanSummaryGenerator.pressureTendencyLabel(pressureTrendHpa3h)
     AppleWeatherCard(palette = palette, modifier = modifier.height(166.dp)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1650,8 +1652,17 @@ private fun ApplePressureTile(
                 pressureHpa = pressureHpa,
                 valueText = valueText,
                 unitText = unitStr,
-                size = 86.dp
+                size = if (tendency != null) 78.dp else 86.dp
             )
+            if (tendency != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = tendency,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -1659,16 +1670,14 @@ private fun ApplePressureTile(
 @Composable
 private fun AppleAirQualityModule(
     aqiValue: Int,
-    pm25: Double?,
-    pm10: Double?,
+    airQuality: com.example.domain.model.AirQualityData,
     palette: AtmosphericPalette
 ) {
-    val (rating, desc) = when {
-        aqiValue <= 20 -> "Boa" to "Ar limpo para atividades ao ar livre."
-        aqiValue <= 40 -> "Razoável" to "Qualidade agradável para a maioria."
-        aqiValue <= 60 -> "Moderada" to "Pessoas sensíveis podem moderar esforço intenso."
-        else -> "Ruim" to "Evite exercícios intensos ao ar livre."
-    }
+    val isEuropean = airQuality.europeanAqi != null
+    val scaleMax = if (isEuropean) 100f else 200f
+    val (rating, desc) = HumanSummaryGenerator.airQualityGuidance(airQuality)
+    val pm25 = airQuality.pm25
+    val pm10 = airQuality.pm10
     AppleWeatherCard(palette = palette, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AppleSectionHeader(icon = Icons.Rounded.Air, label = "Qualidade do ar")
@@ -1685,7 +1694,7 @@ private fun AppleAirQualityModule(
             )
             Spacer(modifier = Modifier.height(12.dp))
             AppleSpectrumSlider(
-                fraction = (aqiValue / 100f).coerceIn(0f, 1f),
+                fraction = (aqiValue / scaleMax).coerceIn(0f, 1f),
                 colors = listOf(
                     Color(0xFF4ADE80),
                     Color(0xFFFACC15),
