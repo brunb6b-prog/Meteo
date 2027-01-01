@@ -54,7 +54,7 @@ object PreventiveAlertEvaluator {
                     (peakRainHour?.precipitationMm ?: 0.0) >= 20.0 || total24 >= 60.0 -> AlertSeverity.HIGH
                     else -> AlertSeverity.MODERATE
                 }
-                val detail = if (triggersHourly && peakRainHour != null) {
+                val detail = if (triggersHourly) {
                     "Pico de ${HumanSummaryGenerator.formatPrecipitation(peakRainHour.precipitationMm)}/h às ${peakRainHour.hourLabel} (total ${HumanSummaryGenerator.formatPrecipitation(total24)})"
                 } else {
                     "Acumulado previsto de ${HumanSummaryGenerator.formatPrecipitation(total24)} em 24h"

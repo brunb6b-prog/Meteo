@@ -133,6 +133,15 @@ class AtmosViewModel(
     private val _ambientAudioEnabled = MutableStateFlow(false)
     val ambientAudioEnabled: StateFlow<Boolean> = _ambientAudioEnabled.asStateFlow()
 
+    private val _diaryEntries = MutableStateFlow<List<com.example.data.local.WeatherDiaryEntity>>(emptyList())
+    val diaryEntries: StateFlow<List<com.example.data.local.WeatherDiaryEntity>> = _diaryEntries.asStateFlow()
+
+    private val _skillSummaries = MutableStateFlow<List<com.example.domain.verification.ModelSkillSummary>>(emptyList())
+    val skillSummaries: StateFlow<List<com.example.domain.verification.ModelSkillSummary>> = _skillSummaries.asStateFlow()
+
+    private val _memoryDiagnostics = MutableStateFlow(com.example.data.repository.MemoryDiagnostics())
+    val memoryDiagnostics: StateFlow<com.example.data.repository.MemoryDiagnostics> = _memoryDiagnostics.asStateFlow()
+
     private val searchQueryFlow = MutableStateFlow("")
     private var lastNotifiedAlertKey: String? = null
     private var lastUpdateCheckEpochMs: Long = 0L
@@ -207,6 +216,24 @@ class AtmosViewModel(
                 .collectLatest { query ->
                     executeCitySearch(query)
                 }
+        }
+
+        viewModelScope.launch {
+            _activeLocation.collectLatest { loc ->
+                if (loc == null) {
+                    _diaryEntries.value = emptyList()
+                    _skillSummaries.value = emptyList()
+                } else {
+                    val key = WeatherSecurityValidator.locationKey(loc.latitude, loc.longitude)
+                    _skillSummaries.value = runCatching { repository.memoryRepository.getSkillSummaries(key) }
+                        .getOrDefault(emptyList())
+                    _memoryDiagnostics.value = runCatching { repository.memoryRepository.getDiagnostics() }
+                        .getOrDefault(com.example.data.repository.MemoryDiagnostics())
+                    repository.memoryRepository.observeDiary(key).collectLatest { rows ->
+                        _diaryEntries.value = rows
+                    }
+                }
+            }
         }
     }
 
@@ -466,6 +493,41 @@ class AtmosViewModel(
         }
     }
 
+    fun setDataSaverEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setDataSaverEnabled(enabled)
+        }
+    }
+
+    fun exportDiagnostics(format: String) {
+        viewModelScope.launch {
+            val diag = runCatching { repository.memoryRepository.getDiagnostics() }
+                .getOrDefault(_memoryDiagnostics.value)
+            _memoryDiagnostics.value = diag
+            val snap = (_forecastState.value as? ForecastUiState.Success)?.snapshot
+            val content = if (format.equals("csv", ignoreCase = true)) {
+                com.example.core.diagnostics.WeatherDiagnosticsExporter.buildCsvReport(
+                    diagnostics = diag,
+                    skillSummaries = _skillSummaries.value
+                )
+            } else {
+                com.example.core.diagnostics.WeatherDiagnosticsExporter.buildJsonReport(
+                    diagnostics = diag,
+                    skillSummaries = _skillSummaries.value,
+                    snapshot = snap
+                )
+            }
+            val ok = com.example.core.diagnostics.WeatherDiagnosticsExporter.shareReport(
+                context = getApplication(),
+                format = format,
+                content = content
+            )
+            if (!ok) {
+                _statusBanner.value = "Não foi possível exportar o relatório agora."
+            }
+        }
+    }
+
     fun setTranslucentWidgets(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setTranslucentWidgets(enabled)
@@ -526,9 +588,10 @@ class AtmosViewModel(
     ) {
         activeLoadJob?.cancel()
         activeLoadJob = viewModelScope.launch {
-            val activeModel = modelOverride ?: runCatching {
-                preferencesStore.preferencesFlow.first().forecastModel
-            }.getOrDefault(ForecastModel.AUTO)
+            val currentPrefs = runCatching { preferencesStore.preferencesFlow.first() }
+                .getOrDefault(UserPreferences())
+            val activeModel = modelOverride ?: currentPrefs.forecastModel
+            val dataSaver = currentPrefs.dataSaverEnabled
 
             val cached = repository.getCachedSnapshot(location)
             val isFreshCache = !forceRefresh && cached != null &&
@@ -580,13 +643,23 @@ class AtmosViewModel(
                 }
             }
 
-            repository.fetchWeather(location, activeModel, forceRefresh = forceRefresh)
+            repository.fetchWeather(
+                location = location,
+                forecastModel = activeModel,
+                forceRefresh = forceRefresh,
+                dataSaver = dataSaver
+            )
                 .onSuccess { result ->
                     _forecastState.value = ForecastUiState.Success(
                         snapshot = result.snapshot,
                         isRefreshing = false,
                         offlineNotice = result.offlineNotice
                     )
+                    launch {
+                        _memoryDiagnostics.value = runCatching {
+                            repository.memoryRepository.getDiagnostics()
+                        }.getOrDefault(_memoryDiagnostics.value)
+                    }
                     notifier.updateOngoingLiveNotification(
                         snapshot = result.snapshot,
                         tempUnit = preferences.value.temperatureUnit,

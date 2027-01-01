@@ -303,7 +303,8 @@ data class UserPreferences(
     val translucentWidgets: Boolean = true,
     val forecastModel: ForecastModel = ForecastModel.AUTO,
     val alertThresholds: AlertThresholds = AlertThresholds(),
-    val selectedLocationId: String? = null
+    val selectedLocationId: String? = null,
+    val dataSaverEnabled: Boolean = false
 )
 
 data class CitySummary(

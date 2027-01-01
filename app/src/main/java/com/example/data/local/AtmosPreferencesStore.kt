@@ -37,6 +37,7 @@ class AtmosPreferencesStore(private val context: Context) {
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val COMPACT_TODAY_LAYOUT = booleanPreferencesKey("compact_today_layout")
         val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
+        val DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
         val TRANSLUCENT_WIDGETS = booleanPreferencesKey("translucent_widgets")
         val FORECAST_MODEL = stringPreferencesKey("forecast_model")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
@@ -110,7 +111,8 @@ class AtmosPreferencesStore(private val context: Context) {
                     rainHourlyMmThreshold = (prefs[Keys.RAIN_THRESHOLD_MM] ?: 8f).coerceIn(4f, 30f),
                     windGustKmhThreshold = (prefs[Keys.WIND_THRESHOLD_KMH] ?: 50f).coerceIn(30f, 100f)
                 ),
-                selectedLocationId = prefs[Keys.SELECTED_LOCATION_ID]
+                selectedLocationId = prefs[Keys.SELECTED_LOCATION_ID],
+                dataSaverEnabled = prefs[Keys.DATA_SAVER_ENABLED] ?: false
             )
         }
 
@@ -140,6 +142,10 @@ class AtmosPreferencesStore(private val context: Context) {
 
     suspend fun setBackgroundSyncEnabled(enabled: Boolean) {
         context.atmosDataStore.edit { it[Keys.BACKGROUND_SYNC_ENABLED] = enabled }
+    }
+
+    suspend fun setDataSaverEnabled(enabled: Boolean) {
+        context.atmosDataStore.edit { it[Keys.DATA_SAVER_ENABLED] = enabled }
     }
 
     suspend fun setTranslucentWidgets(enabled: Boolean) {

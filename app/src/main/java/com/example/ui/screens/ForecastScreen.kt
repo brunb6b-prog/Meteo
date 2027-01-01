@@ -110,7 +110,8 @@ fun ForecastScreen(
     preferences: UserPreferences,
     palette: AtmosphericPalette,
     modifier: Modifier = Modifier,
-    onOpenRadar: (() -> Unit)? = null
+    onOpenRadar: (() -> Unit)? = null,
+    cachedSnapshots: Map<String, com.example.domain.model.WeatherSnapshot> = emptyMap()
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -261,6 +262,35 @@ fun ForecastScreen(
                             )
                         }
                     }
+                )
+            }
+
+            item(key = "best_windows_and_journey") {
+                val plannedWindows = remember(snapshot) {
+                    com.example.domain.recommendations.BestWeatherWindowPlanner.plan(snapshot)
+                }
+                val otherCities = remember(snapshot.locationKey, cachedSnapshots) {
+                    cachedSnapshots.values
+                        .distinctBy { it.locationKey }
+                        .filter { it.locationKey != snapshot.locationKey }
+                }
+                var journeyDestIndex by remember(snapshot.locationKey, otherCities.size) {
+                    mutableIntStateOf(0)
+                }
+                val journeySummary = remember(snapshot, otherCities, journeyDestIndex) {
+                    val other = otherCities.getOrNull(journeyDestIndex.coerceIn(0, (otherCities.size - 1).coerceAtLeast(0)))
+                    if (other != null) {
+                        com.example.domain.forecast.WeatherJourneyEvaluator.compareJourney(snapshot, other)
+                    } else null
+                }
+                com.example.ui.components.BestWindowsAndJourneyCard(
+                    windows = plannedWindows,
+                    journey = journeySummary,
+                    tempUnit = preferences.temperatureUnit,
+                    palette = palette,
+                    onCycleDestination = if (otherCities.size >= 2) {
+                        { journeyDestIndex = (journeyDestIndex + 1) % otherCities.size }
+                    } else null
                 )
             }
 

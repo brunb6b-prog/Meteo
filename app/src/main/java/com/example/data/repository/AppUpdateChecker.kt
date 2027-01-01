@@ -136,11 +136,43 @@ class AppUpdateChecker(
             if (bytes <= 0L) return null
             val mb = bytes / (1024.0 * 1024.0)
             return if (mb >= 1.0) {
-                String.format(Locale("pt", "BR"), "%.1f MB", mb)
+                String.format(Locale.forLanguageTag("pt-BR"), "%.1f MB", mb)
             } else {
                 val kb = (bytes / 1024.0).coerceAtLeast(1.0)
-                String.format(Locale("pt", "BR"), "%.0f KB", kb)
+                String.format(Locale.forLanguageTag("pt-BR"), "%.0f KB", kb)
             }
         }
+
+        /** Computes SHA-256 hex digest of a downloaded file for integrity validation. */
+        fun computeSha256Hex(file: java.io.File): String? = runCatching {
+            if (!file.exists() || !file.isFile) return@runCatching null
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                var read = input.read(buffer)
+                while (read != -1) {
+                    digest.update(buffer, 0, read)
+                    read = input.read(buffer)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
+
+        /** Verifies that a local APK archive matches expected packageName and advances versionCode. */
+        @Suppress("DEPRECATION")
+        fun verifyApkMetadata(
+            context: android.content.Context,
+            apkPath: String,
+            expectedPackageName: String = context.packageName,
+            installedVersionCode: Long = BuildConfig.VERSION_CODE.toLong()
+        ): Boolean = runCatching {
+            val info = context.packageManager.getPackageArchiveInfo(apkPath, 0) ?: return@runCatching false
+            val archiveCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                info.versionCode.toLong()
+            }
+            info.packageName == expectedPackageName && archiveCode > installedVersionCode
+        }.getOrDefault(false)
     }
 }

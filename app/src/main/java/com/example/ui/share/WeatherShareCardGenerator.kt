@@ -181,7 +181,7 @@ object WeatherShareCardGenerator {
             category = WeatherCodeMapper.toCategory(snapshot.current.weatherCode)
         )
         val cityTz = HumanSummaryGenerator.resolveTimeZone(snapshot.location.timezone)
-        val dateFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).apply {
+        val dateFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("pt-BR")).apply {
             if (cityTz != null) timeZone = cityTz
         }
         val dateLabel = dateFormat.format(Date(snapshot.fetchedAtEpochMs))

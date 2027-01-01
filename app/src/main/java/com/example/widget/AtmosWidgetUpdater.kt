@@ -31,10 +31,15 @@ object AtmosWidgetUpdater {
     private const val KEY_RANGE = "range"
     private const val KEY_RAIN = "rain"
     private const val KEY_UPDATED = "updated"
+    private const val KEY_FETCHED_AT_MS = "fetched_at_ms"
+    private const val KEY_RAIN_SOON = "rain_soon"
     private const val KEY_WEATHER_CODE = "weather_code"
     private const val KEY_IS_DAY = "is_day"
     private const val KEY_HOURLY_JSON = "hourly_json"
     private const val KEY_TRANSLUCENT = "translucent"
+    const val EXTRA_TARGET_TAB = "com.example.extra.TARGET_TAB"
+    const val TARGET_TAB_TODAY = "today"
+    private const val STALE_AFTER_MS = 3L * 60L * 60L * 1000L
 
     fun saveSnapshotAndRefreshAll(
         context: Context,
@@ -48,6 +53,8 @@ object AtmosWidgetUpdater {
         val min = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMinC, tempUnit) } ?: "--"
         val max = today?.let { HumanSummaryGenerator.formatTemperature(it.tempMaxC, tempUnit) } ?: "--"
         val rain = snapshot.hourly.take(6).maxOfOrNull { it.precipitationProbability } ?: 0
+        val rainSoon = snapshot.minutelyRain.take(6).any { it.precipitationProbability >= 50 || it.precipitationMm >= 0.25 } ||
+            snapshot.hourly.drop(1).take(2).any { it.precipitationProbability >= 55 || it.precipitationMm >= 0.5 }
         val updated = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(snapshot.fetchedAtEpochMs))
 
         val hourlyArray = JSONArray()
@@ -70,6 +77,8 @@ object AtmosWidgetUpdater {
             .putString(KEY_RANGE, "Mín. $min · Máx. $max")
             .putString(KEY_RAIN, "Chuva $rain%")
             .putString(KEY_UPDATED, "Atual. $updated")
+            .putLong(KEY_FETCHED_AT_MS, snapshot.fetchedAtEpochMs)
+            .putBoolean(KEY_RAIN_SOON, rainSoon)
             .putInt(KEY_WEATHER_CODE, snapshot.current.weatherCode)
             .putBoolean(KEY_IS_DAY, snapshot.current.isDay)
             .putString(KEY_HOURLY_JSON, hourlyArray.toString())
@@ -100,21 +109,33 @@ object AtmosWidgetUpdater {
     data class QuickTileSummary(
         val city: String,
         val temp: String,
-        val condition: String
+        val condition: String,
+        val rainSoon: Boolean = false,
+        val updatedLabel: String = "",
+        val isStale: Boolean = false
     )
 
     fun readTileSummary(context: Context): QuickTileSummary {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val fetchedAt = prefs.getLong(KEY_FETCHED_AT_MS, 0L)
+        val isStale = fetchedAt > 0L && (System.currentTimeMillis() - fetchedAt) > STALE_AFTER_MS
+        val updatedLabel = if (fetchedAt > 0L) {
+            SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(fetchedAt))
+        } else ""
         return QuickTileSummary(
             city = prefs.getString(KEY_CITY, "ATMOS") ?: "ATMOS",
             temp = prefs.getString(KEY_TEMP, "--°") ?: "--°",
-            condition = prefs.getString(KEY_CONDITION, "Toque para abrir") ?: "Toque para abrir"
+            condition = prefs.getString(KEY_CONDITION, "Toque para abrir") ?: "Toque para abrir",
+            rainSoon = prefs.getBoolean(KEY_RAIN_SOON, false),
+            updatedLabel = updatedLabel,
+            isStale = isStale
         )
     }
 
     private fun launchPendingIntent(context: Context): PendingIntent {
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_TARGET_TAB, TARGET_TAB_TODAY)
         }
         return PendingIntent.getActivity(
             context,
@@ -136,12 +157,15 @@ object AtmosWidgetUpdater {
         val range = prefs.getString(KEY_RANGE, "") ?: ""
         val rain = prefs.getString(KEY_RAIN, "") ?: ""
         val updated = prefs.getString(KEY_UPDATED, "") ?: ""
+        val fetchedAt = prefs.getLong(KEY_FETCHED_AT_MS, 0L)
+        val isStale = fetchedAt > 0L && (System.currentTimeMillis() - fetchedAt) > STALE_AFTER_MS
+        val updatedWithFreshness = if (isStale && updated.isNotBlank()) "$updated (antigo)" else updated
         val weatherCode = prefs.getInt(KEY_WEATHER_CODE, 0)
         val isDay = prefs.getBoolean(KEY_IS_DAY, true)
         val translucent = prefs.getBoolean(KEY_TRANSLUCENT, true)
 
         val bgRes = resolveBackgroundRes(translucent = translucent, isDay = isDay)
-        val meta = listOf(range, rain, updated).filter { it.isNotBlank() }.joinToString(" · ")
+        val meta = listOf(range, rain, updatedWithFreshness).filter { it.isNotBlank() }.joinToString(" · ")
         val iconBitmap = WeatherBadgeRenderer.render(
             weatherCode = weatherCode,
             isDay = isDay,
@@ -173,13 +197,16 @@ object AtmosWidgetUpdater {
         val condition = prefs.getString(KEY_CONDITION, "Toque para atualizar") ?: "Toque para atualizar"
         val range = prefs.getString(KEY_RANGE, "") ?: ""
         val updated = prefs.getString(KEY_UPDATED, "") ?: ""
+        val fetchedAt = prefs.getLong(KEY_FETCHED_AT_MS, 0L)
+        val isStale = fetchedAt > 0L && (System.currentTimeMillis() - fetchedAt) > STALE_AFTER_MS
+        val updatedWithFreshness = if (isStale && updated.isNotBlank()) "$updated (antigo)" else updated
         val weatherCode = prefs.getInt(KEY_WEATHER_CODE, 0)
         val isDay = prefs.getBoolean(KEY_IS_DAY, true)
         val translucent = prefs.getBoolean(KEY_TRANSLUCENT, true)
         val hourlyRaw = prefs.getString(KEY_HOURLY_JSON, "[]") ?: "[]"
 
         val bgRes = resolveBackgroundRes(translucent = translucent, isDay = isDay)
-        val meta = listOf(range, updated).filter { it.isNotBlank() }.joinToString(" · ")
+        val meta = listOf(range, updatedWithFreshness).filter { it.isNotBlank() }.joinToString(" · ")
         val heroIcon = WeatherBadgeRenderer.render(
             weatherCode = weatherCode,
             isDay = isDay,

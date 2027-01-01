@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Public
@@ -74,12 +75,16 @@ fun SettingsScreen(
     onReducedMotionChange: (Boolean) -> Unit,
     onCompactTodayLayoutChange: (Boolean) -> Unit = {},
     onBackgroundSyncChange: (Boolean) -> Unit = {},
+    onDataSaverChange: (Boolean) -> Unit = {},
     onTranslucentWidgetsChange: (Boolean) -> Unit = {},
     onForecastModelChange: (ForecastModel) -> Unit = {},
     onAlertThresholdsChange: (AlertThresholds) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenAbout: () -> Unit,
     onClearCache: () -> Unit,
+    memoryDiagnostics: com.example.data.repository.MemoryDiagnostics = com.example.data.repository.MemoryDiagnostics(),
+    onExportJson: () -> Unit = {},
+    onExportCsv: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -424,6 +429,15 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         SettingSwitchRow(
+                            title = "Economia de dados móveis",
+                            subtitle = "Evita histórico climático extra e usa comparação leve de modelos.",
+                            checked = preferences.dataSaverEnabled,
+                            palette = palette,
+                            testTag = "data_saver_switch",
+                            onCheckedChange = onDataSaverChange
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SettingSwitchRow(
                             title = "Widgets translúcidos",
                             subtitle = "Fundo mais transparente nos widgets da tela inicial.",
                             checked = preferences.translucentWidgets,
@@ -500,7 +514,67 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Clear saved data (clean single action, zero source/ad meta line)
+            // 5. Diagnostics & Export (anonymized, no GPS/tokens)
+            item(key = "diagnostics_export") {
+                LiquidGlassCard(
+                    palette = palette,
+                    reducedMotion = preferences.reducedMotion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SectionHeaderRow(
+                            icon = Icons.Rounded.FileDownload,
+                            title = "Diagnóstico e exportação",
+                            palette = palette
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Memória local: ${memoryDiagnostics.observationCount} leituras · " +
+                                "${memoryDiagnostics.forecastArchiveCount} previsões · " +
+                                "${memoryDiagnostics.verificationCount} verificações",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Exporta métricas anonimizadas sem coordenadas GPS nem tokens.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = onExportJson,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("export_diagnostics_json_button")
+                            ) {
+                                Text(
+                                    text = "Exportar JSON",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            TextButton(
+                                onClick = onExportCsv,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("export_diagnostics_csv_button")
+                            ) {
+                                Text(
+                                    text = "Exportar CSV",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6. Clear saved data (clean single action, zero source/ad meta line)
             item(key = "data_cleanup") {
                 LiquidGlassCard(
                     palette = palette,

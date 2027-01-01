@@ -287,9 +287,12 @@ fun RadarScreen(
                         Text(
                             text = when {
                                 activeFrame == null -> if (isLoading) "Carregando radar…" else "Radar indisponível agora"
-                                activeFrame.isForecast -> "Previsão · ${activeFrame.timeLabel}"
-                                safeIndex == nowIndex -> "Agora · ${activeFrame.timeLabel}"
-                                else -> "Passado · ${activeFrame.timeLabel}"
+                                activeFrame.isForecast -> "Extrapolação · ${activeFrame.timeLabel}"
+                                safeIndex == nowIndex -> {
+                                    val suffix = if (timeline?.state == com.example.data.repository.RadarAvailabilityState.STALE) " · antigo" else ""
+                                    "Observado · ${activeFrame.timeLabel}$suffix"
+                                }
+                                else -> "Histórico · ${activeFrame.timeLabel}"
                             },
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.atmosweather.kqxrmn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 15
-    versionName = "2.7"
+    versionCode = 18
+    versionName = "3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

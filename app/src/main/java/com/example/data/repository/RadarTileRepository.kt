@@ -20,6 +20,18 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.tan
 
+enum class RadarAvailabilityState(val labelPt: String) {
+    UPDATED("Atualizado"),
+    STALE("Desatualizado"),
+    INSUFFICIENT_COVERAGE("Sem previsão futura (apenas observado)"),
+    UNAVAILABLE("Indisponível")
+}
+
+interface RadarDataSource {
+    suspend fun getRadarTimeline(forceRefresh: Boolean = false): RadarTimeline?
+    suspend fun fetchTile(url: String): Bitmap?
+}
+
 data class RadarFrame(
     val epochSeconds: Long,
     val path: String,
@@ -31,17 +43,25 @@ data class RadarTimeline(
     val host: String,
     val frames: List<RadarFrame>,
     val nowIndex: Int,
-    val fetchedAtEpochMs: Long
+    val fetchedAtEpochMs: Long,
+    val hasNowcast: Boolean = frames.any { it.isForecast },
+    val state: RadarAvailabilityState = if (frames.any { it.isForecast }) {
+        RadarAvailabilityState.UPDATED
+    } else {
+        RadarAvailabilityState.INSUFFICIENT_COVERAGE
+    },
+    val attribution: String = "RainViewer · Esri"
 )
 
 /**
  * Lightweight native tile repository combining Esri World Dark Gray basemap + reference labels
  * with live animated RainViewer precipitation radar frames — zero WebViews, zero API keys.
+ * Gracefully keeps historical observed frames active whenever extrapolated nowcast is unavailable.
  */
 class RadarTileRepository(
     private val rainViewerApi: RainViewerApi = NetworkModule.rainViewerApi,
     private val tileClient: OkHttpClient = NetworkModule.tileOkHttpClient
-) {
+) : RadarDataSource {
     private val bitmapCache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.byteCount / 1024).coerceAtLeast(1)
@@ -50,14 +70,14 @@ class RadarTileRepository(
     @Volatile
     private var cachedTimeline: RadarTimeline? = null
 
-    suspend fun getRadarTimeline(forceRefresh: Boolean = false): RadarTimeline? =
+    override suspend fun getRadarTimeline(forceRefresh: Boolean): RadarTimeline? =
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val cached = cachedTimeline
             if (!forceRefresh && cached != null && (now - cached.fetchedAtEpochMs) < TIMELINE_CACHE_MS) {
                 return@withContext cached
             }
-            runCatching {
+            val fresh = runCatching {
                 val resp = rainViewerApi.getWeatherMaps()
                 val rawHost = resp.host?.trim()?.trimEnd('/')
                     ?.takeIf { WeatherSecurityValidator.validateExternalHttpsUrl(it, radarOnly = true) != null }
@@ -78,6 +98,7 @@ class RadarTileRepository(
                     )
                 }.takeLast(8)
 
+                // Nowcast frames are optional and clearly flagged as extrapolated — never treated as observed radar.
                 val forecastFrames = resp.radar?.nowcast.orEmpty().mapNotNull { dto ->
                     val t = dto.time ?: return@mapNotNull null
                     val p = dto.path?.trim()
@@ -87,7 +108,7 @@ class RadarTileRepository(
                         epochSeconds = t,
                         path = p,
                         isForecast = true,
-                        timeLabel = "${timeFormat.format(Date(t * 1000L))} · prev."
+                        timeLabel = "${timeFormat.format(Date(t * 1000L))} · extrap."
                     )
                 }.take(3)
 
@@ -95,18 +116,35 @@ class RadarTileRepository(
                 if (all.isEmpty()) return@runCatching null
 
                 val nowIdx = (pastFrames.size - 1).coerceIn(0, all.lastIndex)
+                val state = when {
+                    forecastFrames.isNotEmpty() -> RadarAvailabilityState.UPDATED
+                    pastFrames.isNotEmpty() -> RadarAvailabilityState.INSUFFICIENT_COVERAGE
+                    else -> RadarAvailabilityState.UNAVAILABLE
+                }
                 RadarTimeline(
                     host = rawHost,
                     frames = all,
                     nowIndex = nowIdx,
-                    fetchedAtEpochMs = now
+                    fetchedAtEpochMs = now,
+                    hasNowcast = forecastFrames.isNotEmpty(),
+                    state = state,
+                    attribution = "RainViewer · Esri"
                 ).also { cachedTimeline = it }
-            }.getOrNull() ?: cached
+            }.getOrNull()
+
+            if (fresh != null) {
+                fresh
+            } else if (cached != null) {
+                val ageMs = (now - cached.fetchedAtEpochMs).coerceAtLeast(0L)
+                if (ageMs > STALE_THRESHOLD_MS) cached.copy(state = RadarAvailabilityState.STALE) else cached
+            } else {
+                null
+            }
         }
 
     fun getCachedTile(url: String): Bitmap? = bitmapCache.get(url)
 
-    suspend fun fetchTile(url: String): Bitmap? = withContext(Dispatchers.IO) {
+    override suspend fun fetchTile(url: String): Bitmap? = withContext(Dispatchers.IO) {
         bitmapCache.get(url)?.let { return@withContext it }
         if (WeatherSecurityValidator.validateExternalHttpsUrl(url, radarOnly = true) == null) {
             return@withContext null
@@ -114,7 +152,7 @@ class RadarTileRepository(
         runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ATMOSWeatherAndroid/2.7")
+                .header("User-Agent", "ATMOSWeatherAndroid/3.0")
                 .build()
             tileClient.newCall(req).execute().use { response ->
                 if (!response.isSuccessful) return@use null
@@ -131,6 +169,7 @@ class RadarTileRepository(
 
     companion object {
         private const val TIMELINE_CACHE_MS = 5 * 60 * 1000L
+        private const val STALE_THRESHOLD_MS = 20 * 60 * 1000L
         const val TILE_SIZE_PX = 256
 
         fun baseMapTileUrl(z: Int, x: Int, y: Int): String {

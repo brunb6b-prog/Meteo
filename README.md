@@ -2,7 +2,7 @@
 
 Aplicativo nativo de previsão do tempo para Android construído com **Kotlin**, **Jetpack Compose** e **Material 3**.
 
-**Versão atual:** `2.7`
+**Versão atual:** `3.0`
 
 ## Destaques
 

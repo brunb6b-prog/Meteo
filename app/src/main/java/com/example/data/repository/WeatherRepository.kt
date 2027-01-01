@@ -27,6 +27,8 @@ import com.example.domain.model.ForecastConfidenceEvaluator
 import com.example.domain.model.ForecastModel
 import com.example.domain.model.HourlyForecastPoint
 import com.example.domain.model.MinutelyRainPoint
+import com.example.domain.forecast.MultiModelForecastBlender
+import com.example.domain.model.AlertLifecycleManager
 import com.example.domain.model.OfficialAlert
 import com.example.domain.model.OfficialFeedStatus
 import com.example.domain.model.WeatherEnsembleBlender
@@ -68,6 +70,7 @@ class WeatherRepository(
     private val archiveApi: OpenMeteoArchiveApi = NetworkModule.archiveApi
 ) {
 
+    val memoryRepository: WeatherMemoryRepository = WeatherMemoryRepository(dao)
     private val historicalAvgCache = ConcurrentHashMap<String, Double>()
     private val snapshotAdapter = NetworkModule.moshi.adapter(WeatherSnapshot::class.java)
     private val alertsListAdapter = NetworkModule.moshi.adapter<List<OfficialAlert>>(
@@ -117,15 +120,21 @@ class WeatherRepository(
         longitude: Double,
         timezone: String
     ): Double? {
-        val cal = Calendar.getInstance()
+        val tz = com.example.core.time.WeatherTimeNormalizer.resolveTimeZone(timezone)
+        val cal = Calendar.getInstance(tz)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
-        val cacheKey = "${locationKey}_${month}_${day}"
+        val cacheKey = com.example.data.cache.WeatherCacheKeyFactory.historicalDayKey(
+            latitude = latitude,
+            longitude = longitude,
+            month = month,
+            dayOfMonth = day
+        )
         historicalAvgCache[cacheKey]?.let { return it }
 
-        val endCal = Calendar.getInstance().apply { add(Calendar.YEAR, -1) }
-        val startCal = Calendar.getInstance().apply { add(Calendar.YEAR, -5) }
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+        val endCal = Calendar.getInstance(tz).apply { add(Calendar.YEAR, -1) }
+        val startCal = Calendar.getInstance(tz).apply { add(Calendar.YEAR, -5) }
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { timeZone = tz }
         val resp = archiveApi.getDailyHistorical(
             latitude = latitude,
             longitude = longitude,
@@ -136,18 +145,20 @@ class WeatherRepository(
         val times = resp.daily?.time.orEmpty()
         val highs = resp.daily?.temperature2mMax.orEmpty()
         val targetDoy = cal.get(Calendar.DAY_OF_YEAR)
-        val parseCal = Calendar.getInstance()
+        val parseCal = Calendar.getInstance(tz)
         val matching = times.zip(highs).mapNotNull { (iso, maxT) ->
             val validTemp = maxT?.takeIf { WeatherSecurityValidator.isPlausibleTemperatureC(it) } ?: return@mapNotNull null
             val parsedDate = runCatching { fmt.parse(iso) }.getOrNull() ?: return@mapNotNull null
             parseCal.time = parsedDate
+            val yearDays = if (com.example.core.time.WeatherTimeNormalizer.isLeapYear(parseCal.get(Calendar.YEAR))) 366 else 365
             val doy = parseCal.get(Calendar.DAY_OF_YEAR)
             val rawDiff = kotlin.math.abs(doy - targetDoy)
-            val wrapDiff = minOf(rawDiff, 365 - rawDiff)
+            val wrapDiff = minOf(rawDiff, yearDays - rawDiff)
             if (wrapDiff <= 4) validTemp else null
         }
         if (matching.isEmpty()) return null
-        val avg = matching.average()
+        val sorted = matching.sorted()
+        val avg = sorted.average()
         historicalAvgCache[cacheKey] = avg
         return avg
     }
@@ -253,7 +264,8 @@ class WeatherRepository(
     suspend fun fetchWeather(
         location: WeatherLocation,
         forecastModel: ForecastModel = ForecastModel.AUTO,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        dataSaver: Boolean = false
     ): Result<WeatherFetchResult> =
         withContext(Dispatchers.IO) {
             if (!WeatherSecurityValidator.isValidCoordinates(location.latitude, location.longitude)) {
@@ -342,25 +354,16 @@ class WeatherRepository(
                         }.getOrNull()
                     }
                     val historicalDeferred = async {
-                        runCatching {
-                            fetchHistoricalAvgMaxC(key, location.latitude, location.longitude, tz)
-                        }.getOrNull()
+                        if (dataSaver) {
+                            null
+                        } else {
+                            runCatching {
+                                fetchHistoricalAvgMaxC(key, location.latitude, location.longitude, tz)
+                            }.getOrNull()
+                        }
                     }
                     val comparisonDeferred = async {
-                        runCatching {
-                            NetworkResilience.execute(
-                                serviceKey = SERVICE_MODEL_COMPARISON,
-                                maxAttempts = 2,
-                                breaker = circuitBreaker
-                            ) {
-                                forecastApi.getModelComparison(
-                                    latitude = location.latitude,
-                                    longitude = location.longitude,
-                                    timezone = tz
-                                )
-                            }
-                        }.getOrElse {
-                            // Graceful fallback to core 2-model comparison if an extended model times out
+                        if (dataSaver) {
                             runCatching {
                                 forecastApi.getModelComparison(
                                     latitude = location.latitude,
@@ -373,6 +376,34 @@ class WeatherRepository(
                                     forecastHours = 24
                                 )
                             }.getOrNull()
+                        } else {
+                            runCatching {
+                                NetworkResilience.execute(
+                                    serviceKey = SERVICE_MODEL_COMPARISON,
+                                    maxAttempts = 2,
+                                    breaker = circuitBreaker
+                                ) {
+                                    forecastApi.getModelComparison(
+                                        latitude = location.latitude,
+                                        longitude = location.longitude,
+                                        timezone = tz
+                                    )
+                                }
+                            }.getOrElse {
+                                // Graceful fallback to core 2-model comparison if an extended model times out
+                                runCatching {
+                                    forecastApi.getModelComparison(
+                                        latitude = location.latitude,
+                                        longitude = location.longitude,
+                                        hourly = "temperature_2m,precipitation_probability,precipitation",
+                                        daily = "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum",
+                                        models = "ecmwf_ifs025,gfs_seamless",
+                                        timezone = tz,
+                                        forecastDays = 3,
+                                        forecastHours = 24
+                                    )
+                                }.getOrNull()
+                            }
                         }
                     }
                     FetchBundle(
@@ -400,15 +431,22 @@ class WeatherRepository(
                     modelLabel = forecastModel.label
                 ).copy(historicalAvgMaxC = bundle.historicalAvgMaxC)
 
+                val adaptiveMultipliers = if (shouldBlendEnsemble) {
+                    runCatching { memoryRepository.getAdaptiveMultipliers(key) }.getOrDefault(emptyMap())
+                } else emptyMap()
+
                 val snapshot = if (shouldBlendEnsemble && evaluatedConfidence != null && evaluatedConfidence.modelsCount >= 2) {
-                    WeatherEnsembleBlender.blendSnapshot(
+                    MultiModelForecastBlender.blendSnapshot(
                         snapshot = baseSnapshot,
                         comparison = bundle.comparison,
-                        confidence = evaluatedConfidence
+                        confidence = evaluatedConfidence,
+                        adaptiveMultipliers = adaptiveMultipliers
                     ).copy(historicalAvgMaxC = bundle.historicalAvgMaxC)
                 } else {
                     baseSnapshot
                 }
+
+                runCatching { memoryRepository.recordSnapshot(snapshot) }
 
                 val json = snapshotAdapter.toJson(snapshot)
                 val rainNext6 = snapshot.hourly.take(6).maxOfOrNull { it.precipitationProbability } ?: 0
@@ -615,10 +653,18 @@ class WeatherRepository(
                     if (status == OfficialFeedStatus.LOADED || status == OfficialFeedStatus.NONE_ACTIVE) {
                         val parsed = runCatching {
                             alertsListAdapter.fromJson(cached.payloadJson).orEmpty()
-                        }.getOrDefault(emptyList()).distinctBy { it.id }
-                        return@withContext OfficialAlertsResult(
-                            status = status,
+                        }.getOrDefault(emptyList())
+                        val activeAlerts = AlertLifecycleManager.sanitizeActiveAlerts(
                             alerts = parsed,
+                            nowEpochMs = now,
+                            timezoneId = location.timezone
+                        )
+                        val resolvedStatus = if (status == OfficialFeedStatus.LOADED && activeAlerts.isEmpty()) {
+                            OfficialFeedStatus.NONE_ACTIVE
+                        } else status
+                        return@withContext OfficialAlertsResult(
+                            status = resolvedStatus,
+                            alerts = activeAlerts,
                             sourceLabel = "Avisos oficiais",
                             fetchedAtEpochMs = cached.fetchedAtEpochMs
                         )
@@ -638,32 +684,53 @@ class WeatherRepository(
             }
 
             if (result.status == OfficialFeedStatus.LOADED || result.status == OfficialFeedStatus.NONE_ACTIVE) {
+                val activeAlerts = AlertLifecycleManager.sanitizeActiveAlerts(
+                    alerts = result.alerts,
+                    nowEpochMs = now,
+                    timezoneId = location.timezone
+                )
+                val normalizedResult = result.copy(
+                    status = if (result.status == OfficialFeedStatus.LOADED && activeAlerts.isEmpty()) {
+                        OfficialFeedStatus.NONE_ACTIVE
+                    } else result.status,
+                    alerts = activeAlerts
+                )
                 runCatching {
                     dao.upsertOfficialAlerts(
                         OfficialAlertEntity(
                             locationKey = key,
-                            status = result.status.name,
-                            payloadJson = alertsListAdapter.toJson(result.alerts),
+                            status = normalizedResult.status.name,
+                            payloadJson = alertsListAdapter.toJson(activeAlerts),
                             fetchedAtEpochMs = now
                         )
                     )
+                    if (activeAlerts.isNotEmpty()) {
+                        memoryRepository.recordOfficialAlertsInDiary(key, activeAlerts)
+                    }
                 }
-                return@withContext result
+                return@withContext normalizedResult
             }
 
-            // Fallback to cached official alerts if network failed
+            // Fallback to cached official alerts if network failed — never show expired warnings as active
             val cached = dao.getOfficialAlerts(key)
             if (cached != null) {
                 val parsed = runCatching {
                     alertsListAdapter.fromJson(cached.payloadJson).orEmpty()
                 }.getOrDefault(emptyList())
-                    .distinctBy { it.id }
-                val status = runCatching { OfficialFeedStatus.valueOf(cached.status) }
-                    .getOrDefault(OfficialFeedStatus.FEED_ERROR)
-                return@withContext OfficialAlertsResult(
-                    status = status,
+                val activeAlerts = AlertLifecycleManager.sanitizeActiveAlerts(
                     alerts = parsed,
-                    sourceLabel = if (isBrazil || isUs) "Salvo no aparelho" else result.sourceLabel,
+                    nowEpochMs = now,
+                    timezoneId = location.timezone
+                )
+                val rawStatus = runCatching { OfficialFeedStatus.valueOf(cached.status) }
+                    .getOrDefault(OfficialFeedStatus.FEED_ERROR)
+                val resolvedStatus = if (rawStatus == OfficialFeedStatus.LOADED && activeAlerts.isEmpty()) {
+                    OfficialFeedStatus.NONE_ACTIVE
+                } else rawStatus
+                return@withContext OfficialAlertsResult(
+                    status = resolvedStatus,
+                    alerts = activeAlerts,
+                    sourceLabel = if (isBrazil || isUs) "Salvo no aparelho (última verificação)" else result.sourceLabel,
                     fetchedAtEpochMs = cached.fetchedAtEpochMs
                 )
             }
@@ -710,7 +777,7 @@ class WeatherRepository(
             val alerts = matched.mapNotNull { (w, isExactMatch) ->
                 val title = WeatherSecurityValidator.sanitizeFeedText(w.descricao, 120)
                 if (title.isBlank()) return@mapNotNull null
-                val severityText = w.severidade.orEmpty().lowercase(Locale("pt", "BR"))
+                val severityText = w.severidade.orEmpty().lowercase(Locale.forLanguageTag("pt-BR"))
                 val severity = when {
                     severityText.contains("grande perigo") -> AlertSeverity.EXTREME
                     severityText.contains("perigo potencial") -> AlertSeverity.MODERATE
@@ -1145,9 +1212,12 @@ class WeatherRepository(
             fetchedAtEpochMs: Long,
             nowMs: Long = System.currentTimeMillis()
         ): Boolean {
-            if (fetchedAtEpochMs <= 0L) return false
-            val ageMs = nowMs - fetchedAtEpochMs
-            return ageMs >= 0L && ageMs < ALERTS_CACHE_TTL_MS
+            if (fetchedAtEpochMs <= 0L || nowMs < fetchedAtEpochMs) return false
+            return !com.example.data.cache.WeatherCachePolicy.shouldRevalidate(
+                source = com.example.data.cache.WeatherCacheSource.OFFICIAL_ALERTS,
+                fetchedAtEpochMs = fetchedAtEpochMs,
+                nowEpochMs = nowMs
+            )
         }
     }
 }

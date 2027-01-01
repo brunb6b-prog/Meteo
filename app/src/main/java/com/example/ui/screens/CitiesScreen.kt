@@ -101,7 +101,8 @@ fun CitiesScreen(
     onUseDeviceLocation: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cachedSnapshots: Map<String, com.example.domain.model.WeatherSnapshot> = emptyMap()
 ) {
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
@@ -371,6 +372,24 @@ fun CitiesScreen(
                                 onRemoveLocation(summary.location.id)
                             }
                         )
+                    }
+
+                    if (cachedSnapshots.size >= 2) {
+                        item(key = "regional_comparison") {
+                            val activeSnap = activeLocationId?.let { cachedSnapshots[it] }
+                                ?: cachedSnapshots.values.first()
+                            val items = remember(activeSnap, cachedSnapshots) {
+                                com.example.domain.forecast.RegionalWeatherComparator.compare(
+                                    active = activeSnap,
+                                    allCached = cachedSnapshots.values
+                                )
+                            }
+                            com.example.ui.components.RegionalComparisonCard(
+                                items = items,
+                                tempUnit = tempUnit,
+                                palette = palette
+                            )
+                        }
                     }
 
                 // On-demand GPS refresh row (subtle rounded card at bottom of stack)

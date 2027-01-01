@@ -24,7 +24,7 @@ object HumanSummaryGenerator {
 
     fun formatWind(windKmh: Double, unit: WindUnit): String = when (unit) {
         WindUnit.KMH -> "${windKmh.roundToInt()} km/h"
-        WindUnit.MS -> String.format(Locale("pt", "BR"), "%.1f m/s", windKmh / 3.6)
+        WindUnit.MS -> String.format(Locale.forLanguageTag("pt-BR"), "%.1f m/s", windKmh / 3.6)
     }
 
     fun formatPressure(pressureHpa: Double, unit: PressureUnit): String = when (unit) {
@@ -46,12 +46,12 @@ object HumanSummaryGenerator {
 
     fun formatVisibility(visibilityKm: Double, unit: VisibilityUnit): String = when (unit) {
         VisibilityUnit.KM -> "${visibilityKm.roundToInt()} km"
-        VisibilityUnit.MI -> String.format(Locale("pt", "BR"), "%.1f mi", visibilityKm * 0.621371)
+        VisibilityUnit.MI -> String.format(Locale.forLanguageTag("pt-BR"), "%.1f mi", visibilityKm * 0.621371)
     }
 
     fun formatPrecipitation(mm: Double): String =
         if (mm < 0.1) "0 mm"
-        else if (mm < 10.0) String.format(Locale("pt", "BR"), "%.1f mm", mm)
+        else if (mm < 10.0) String.format(Locale.forLanguageTag("pt-BR"), "%.1f mm", mm)
         else "${mm.roundToInt()} mm"
 
     fun windDirectionLabel(degrees: Int): String {

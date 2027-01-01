@@ -153,7 +153,9 @@ fun TodayScreen(
     radarRepository: RadarTileRepository? = null,
     onOpenRadar: () -> Unit = {},
     ambientAudioEnabled: Boolean = false,
-    onToggleAmbientAudio: () -> Unit = {}
+    onToggleAmbientAudio: () -> Unit = {},
+    diaryEntries: List<com.example.data.local.WeatherDiaryEntity> = emptyList(),
+    skillSummaries: List<com.example.domain.verification.ModelSkillSummary> = emptyList()
 ) {
     val context = LocalContext.current
     val motionAllowed = remember(preferences.reducedMotion, context) {
@@ -1005,12 +1007,20 @@ fun TodayScreen(
                                             )
                                             val metricChips = remember(aq) {
                                                 buildList {
+                                                    aq.europeanAqi?.let { add("AQI EU $it") }
+                                                    aq.usAqi?.let { add("AQI US $it") }
                                                     aq.pm25?.let { add("PM2.5 ${it.toInt()}") }
                                                     aq.pm10?.let { add("PM10 ${it.toInt()}") }
                                                     aq.dust?.takeIf { it >= 5.0 }?.let { add("Poeira ${it.toInt()} µg") }
                                                     aq.pollenPeakLevel?.let { add("Pólen $it") }
                                                 }
                                             }
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "Estimativa regional (Open-Meteo CAMS) · escalas EU e US não são equivalentes.",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = InterFont),
+                                                color = theme.inkMuted
+                                            )
                                             if (metricChips.isNotEmpty()) {
                                                 Spacer(modifier = Modifier.height(10.dp))
                                                 FlowRow(
@@ -1101,6 +1111,32 @@ fun TodayScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            // ── 12.5. Intelligence, Stability, Impacts, Explainability & Diary ──
+                            item(key = "weather_intelligence") {
+                                val stability = remember(snapshot) {
+                                    com.example.domain.stability.WeatherStabilityEvaluator.evaluate(snapshot)
+                                }
+                                val transitions = remember(snapshot) {
+                                    com.example.domain.transition.WeatherTransitionDetector.detect(snapshot)
+                                }
+                                val impacts = remember(snapshot) {
+                                    com.example.domain.impact.WeatherImpactEngine.evaluate(snapshot)
+                                }
+                                val explanation = remember(snapshot) {
+                                    com.example.domain.explainability.WeatherExplainabilityEngine.explain(snapshot)
+                                }
+                                com.example.ui.components.WeatherIntelligenceCard(
+                                    stability = stability,
+                                    transitions = transitions,
+                                    impacts = impacts,
+                                    explanation = explanation,
+                                    diaryEntries = diaryEntries,
+                                    skillSummaries = skillSummaries,
+                                    theme = theme,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
                             }
 
                             // ── 13. Subtle Footer ───────────────────────────────────

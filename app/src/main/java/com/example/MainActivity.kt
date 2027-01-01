@@ -119,19 +119,39 @@ import com.example.ui.theme.AtmosTheme
 import com.example.ui.theme.EditorialFont
 
 class MainActivity : ComponentActivity() {
+    private val deepLinkTabSignal = androidx.compose.runtime.mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent?.getStringExtra(com.example.widget.AtmosWidgetUpdater.EXTRA_TARGET_TAB) ==
+            com.example.widget.AtmosWidgetUpdater.TARGET_TAB_TODAY
+        ) {
+            deepLinkTabSignal.intValue++
+        }
         setContent {
             AtmosTheme {
-                AtmosApp()
+                AtmosApp(deepLinkHomeTick = deepLinkTabSignal.intValue)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getStringExtra(com.example.widget.AtmosWidgetUpdater.EXTRA_TARGET_TAB) ==
+            com.example.widget.AtmosWidgetUpdater.TARGET_TAB_TODAY
+        ) {
+            deepLinkTabSignal.intValue++
         }
     }
 }
 
 @Composable
-private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
+private fun AtmosApp(
+    deepLinkHomeTick: Int = 0,
+    viewModel: AtmosViewModel = viewModel()
+) {
     val forecastState by viewModel.forecastState.collectAsStateWithLifecycle()
     val officialAlertsState by viewModel.officialAlertsState.collectAsStateWithLifecycle()
     val preventiveAlerts by viewModel.preventiveAlerts.collectAsStateWithLifecycle()
@@ -151,6 +171,9 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     val isLoadingRadar by viewModel.isLoadingRadar.collectAsStateWithLifecycle()
     val nearbyNaturalEvents by viewModel.nearbyNaturalEvents.collectAsStateWithLifecycle()
     val ambientAudioEnabled by viewModel.ambientAudioEnabled.collectAsStateWithLifecycle()
+    val diaryEntries by viewModel.diaryEntries.collectAsStateWithLifecycle()
+    val skillSummaries by viewModel.skillSummaries.collectAsStateWithLifecycle()
+    val memoryDiagnostics by viewModel.memoryDiagnostics.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     var currentTab by remember { mutableStateOf(AtmosDestination.TODAY) }
@@ -159,6 +182,15 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
     var showRadar by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(deepLinkHomeTick) {
+        if (deepLinkHomeTick > 0) {
+            showSettings = false
+            showAbout = false
+            showRadar = false
+            currentTab = AtmosDestination.TODAY
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -492,6 +524,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                     onReducedMotionChange = viewModel::setReducedMotion,
                                     onCompactTodayLayoutChange = viewModel::setCompactTodayLayout,
                                     onBackgroundSyncChange = viewModel::setBackgroundSyncEnabled,
+                                    onDataSaverChange = viewModel::setDataSaverEnabled,
                                     onTranslucentWidgetsChange = viewModel::setTranslucentWidgets,
                                     onForecastModelChange = viewModel::setForecastModel,
                                     onAlertThresholdsChange = viewModel::updateAlertThresholds,
@@ -510,7 +543,10 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                         }
                                     },
                                     onOpenAbout = { showAbout = true },
-                                    onClearCache = viewModel::clearLocalCache
+                                    onClearCache = viewModel::clearLocalCache,
+                                    memoryDiagnostics = memoryDiagnostics,
+                                    onExportJson = { viewModel.exportDiagnostics("json") },
+                                    onExportCsv = { viewModel.exportDiagnostics("csv") }
                                 )
                             } else {
                                 val tab = AtmosDestination.entries.firstOrNull { "tab_${it.name}" == key }
@@ -634,7 +670,9 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                             radarRepository = viewModel.radarTileRepository,
                                                             onOpenRadar = { showRadar = true },
                                                             ambientAudioEnabled = ambientAudioEnabled,
-                                                            onToggleAmbientAudio = viewModel::toggleAmbientAudio
+                                                            onToggleAmbientAudio = viewModel::toggleAmbientAudio,
+                                                            diaryEntries = if (isActivePage) diaryEntries else emptyList(),
+                                                            skillSummaries = if (isActivePage) skillSummaries else emptyList()
                                                         )
                                                     }
                                                 } else if (pageSummary != null) {
@@ -681,7 +719,9 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                 radarRepository = viewModel.radarTileRepository,
                                                 onOpenRadar = { showRadar = true },
                                                 ambientAudioEnabled = ambientAudioEnabled,
-                                                onToggleAmbientAudio = viewModel::toggleAmbientAudio
+                                                onToggleAmbientAudio = viewModel::toggleAmbientAudio,
+                                                diaryEntries = diaryEntries,
+                                                skillSummaries = skillSummaries
                                             )
                                         }
                                     }
@@ -695,7 +735,8 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                                 uiState = forecastState,
                                                 preferences = preferences,
                                                 palette = palette,
-                                                onOpenRadar = { showRadar = true }
+                                                onOpenRadar = { showRadar = true },
+                                                cachedSnapshots = cachedSnapshots
                                             )
                                         }
                                     }
@@ -723,6 +764,7 @@ private fun AtmosApp(viewModel: AtmosViewModel = viewModel()) {
                                         tempUnit = preferences.temperatureUnit,
                                         isLocating = isLocating,
                                         palette = palette,
+                                        cachedSnapshots = cachedSnapshots,
                                         onSearchQueryChange = viewModel::onSearchQueryChanged,
                                         onClearSearch = viewModel::clearSearch,
                                         onSelectLocation = { loc ->
