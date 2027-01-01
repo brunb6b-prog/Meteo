@@ -61,15 +61,8 @@ jobs:
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
           elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::error::debug.keystore e debug.keystore.base64 não encontrados. Abortando para evitar assinatura aleatória."
+            exit 1
           fi
 
       - name: Grant execute permission for gradlew
@@ -77,6 +70,39 @@ jobs:
 
       - name: Build Debug APK (artifact only — never published as stable release)
         run: ./gradlew :app:assembleDebug --no-daemon --parallel --build-cache --configuration-cache
+
+      - name: Verify Debug APK signing certificate
+        shell: bash
+        env:
+          EXPECTED_SHA256: "4058170ff50239f7a40dcef555ccafd4e239b80ae5899dc9586015c3e9c70504"
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR/build-tools" ]; then
+            echo "::error::Android SDK build-tools não encontrado para validar a assinatura."
+            exit 1
+          fi
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner não encontrado em $SDK_DIR/build-tools."
+            exit 1
+          fi
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk)"
+          echo "$CERT_OUTPUT"
+          DIGESTS="$(printf '%s\n' "$CERT_OUTPUT" | sed -n 's/.*SHA-256 digest:[[:space:]]*\([0-9a-fA-F:]*\).*/\1/p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$DIGESTS" ]; then
+            echo "::error::Não foi possível extrair o fingerprint SHA-256 do APK debug."
+            exit 1
+          fi
+          while IFS= read -r digest; do
+            if [ "$digest" != "$EXPECTED_SHA256" ]; then
+              echo "::error::Assinatura divergente no APK debug. Esperado: $EXPECTED_SHA256 | Encontrado: $digest"
+              echo "### Artefato Debug não publicado" >> "$GITHUB_STEP_SUMMARY"
+              echo "O APK debug foi bloqueado porque o fingerprint SHA-256 (\`$digest\`) difere do esperado (\`$EXPECTED_SHA256\`)." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          done <<< "$DIGESTS"
+          echo "Assinatura SHA-256 confirmada: $EXPECTED_SHA256"
 
       - name: Prepare debug artifact and SHA-256
         shell: bash
